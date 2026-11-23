@@ -5,6 +5,67 @@ header {
     margin-bottom: 10px;
 }
 
+.header-flex {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.estado-carga {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: #6c757d;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.fecha-datos {
+    font-weight: 400;
+}
+
+.btn-actualizar {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid #cfd6dc;
+    border-radius: 50%;
+    background: #fff;
+    color: #1a9702;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.btn-actualizar:hover:not(:disabled) {
+    background: #1a9702;
+    border-color: #1a9702;
+    color: #fff;
+}
+
+.btn-actualizar:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.btn-actualizar:focus {
+    outline: none;
+}
+
+.barra-progreso {
+    height: 3px;
+    margin-top: 6px;
+    background: #e9ecef;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.barra-progreso-relleno {
+    height: 100%;
+    background: #1a9702;
+    transition: width 0.2s ease;
+}
+
 .bgAbs {
     top: 0px;
     left: 0px;
@@ -40,6 +101,36 @@ header {
 
 .cuerpo div div {
     border: 1px solid #ccc;
+}
+
+/* Las filas hacen scroll; encabezado y total quedan fijos */
+.filas {
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.fila-total {
+    background-color: #f1faf0;
+    font-weight: bold;
+}
+
+.fila-error {
+    background-color: #fff8f0;
+}
+
+.fila-error .fa-exclamation-triangle,
+.aviso-error .fa-exclamation-triangle {
+    color: #e0a000;
+}
+
+.aviso-error {
+    margin-top: 8px;
+    color: #7a5b00;
+    font-size: 12px;
+}
+
+.bold {
+    font-weight: bold;
 }
 
 .botones {
@@ -99,4 +190,17 @@ header {
     align-items: center;
     font-size: 25px;
     background-color: white;
+    border-radius: 5px;
+}
+
+.Loading .spinner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.Loading small {
+    color: #6c757d;
+    font-size: 13px;
 }

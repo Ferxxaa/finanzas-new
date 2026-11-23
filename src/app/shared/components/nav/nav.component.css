@@ -139,7 +139,7 @@ a.sidebar-section-licitaciones:focus {
 
 /* SCORH en teal/petróleo */
 a.sidebar-section-core {
-    background-color: var(--nav-teal) !important;
+    background-color: #04acac !important;
     color: white !important;
     display: block;
 }

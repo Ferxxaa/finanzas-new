@@ -2,9 +2,25 @@
     <div class="contenido">
         <header>
             <div class="row">
-                <div class="col-12">
-                    Bolsas por Centro de costo
+                <div class="col-12 header-flex">
+                    <span>Bolsas por Centro de costo</span>
+                    <span class="estado-carga">
+                        <span *ngIf="actualizando && totalConsultas">
+                            <i class="fa fa-spinner fa-spin"></i>
+                            {{ completadas }} / {{ totalConsultas }}
+                        </span>
+                        <span *ngIf="!actualizando && fechaDatos" class="fecha-datos">
+                            Actualizado {{ fechaDatos | date:'HH:mm' }}
+                        </span>
+                        <button type="button" class="btn-actualizar" (click)="actualizar()" [disabled]="actualizando" title="Volver a consultar">
+                            <i class="fa fa-refresh" [class.fa-spin]="actualizando"></i>
+                        </button>
+                    </span>
                 </div>
+            </div>
+            <!-- Barra de progreso fina mientras llegan las bolsas -->
+            <div class="barra-progreso" *ngIf="actualizando && totalConsultas">
+                <div class="barra-progreso-relleno" [style.width.%]="(completadas / totalConsultas) * 100"></div>
             </div>
         </header>
         <section class="cuerpo">
@@ -17,36 +33,32 @@
                 <div>IVA</div>
                 <div>Total</div>
             </div>
-            <div class="tblLine" *ngFor="let bolsas of centroCostoBolsas">
-                <div [style.color]="bolsas.letras" [style.background-color]="bolsas.fondo">
-                    {{bolsas.nombre}}
+            <div class="filas">
+                <div class="tblLine" *ngFor="let bolsas of centroCostoBolsas; trackBy: trackByNombre" [class.fila-error]="bolsas.conError">
+                    <div [style.color]="bolsas.letras" [style.background-color]="bolsas.fondo" [title]="bolsas.conError ? 'No se pudo consultar este centro' : ''">
+                        {{bolsas.nombre}}
+                        <i class="fa fa-exclamation-triangle" *ngIf="bolsas.conError"></i>
+                    </div>
+                    <div class="text-right">$ {{(bolsas.generales || 0) | number : '1.0-0' | comatopoint}}</div>
+                    <div class="text-right">$ {{(bolsas.manoObra || 0) | number : '1.0-0' | comatopoint}}</div>
+                    <div class="text-right">$ {{(bolsas.materiales || 0) | number : '1.0-0' | comatopoint}}</div>
+                    <div class="text-right">$ {{(bolsas.imposiciones || 0) | number : '1.0-0' | comatopoint}}</div>
+                    <div class="text-right">$ {{(bolsas.iva || 0) | number : '1.0-0' | comatopoint}}</div>
+                    <div class="text-right bold">$ {{(bolsas.total || 0) | number : '1.0-0' | comatopoint}}</div>
                 </div>
-                <div class="text-right">$
-                    <span *ngIf="!bolsas.generales">0</span>
-                    <span *ngIf="bolsas.generales">{{bolsas.generales | number : '1.0-0' | comatopoint}}</span>
-                </div>
-                <div class="text-right">$
-                    <span *ngIf="!bolsas.manoObra">0</span>
-                    <span *ngIf="bolsas.manoObra">{{bolsas.manoObra | number : '1.0-0' | comatopoint}}</span>
-                </div>
-                <div class="text-right">$
-                    <span *ngIf="!bolsas.materiales">0</span>
-                    <span *ngIf="bolsas.materiales">{{bolsas.materiales | number : '1.0-0' | comatopoint}}</span>
-                </div>
-                <div class="text-right">$
-                    <span *ngIf="!bolsas.imposiciones">0</span>
-                    <span *ngIf="bolsas.imposiciones">{{bolsas.imposiciones | number : '1.0-0' | comatopoint}}</span>
-                </div>
-                <div class="text-right">$
-                    <span *ngIf="!bolsas.iva">0</span>
-                    <span *ngIf="bolsas.iva">{{bolsas.iva | number : '1.0-0' | comatopoint}}</span>
-                </div>
-                <div class="text-right">$
-                    <span *ngIf="!bolsas.generales && !bolsas.manoObra && !bolsas.materiales && !bolsas.imposiciones && !bolsas.iva">0</span>
-                    <span *ngIf="bolsas.generales || bolsas.manoObra || bolsas.materiales || bolsas.imposiciones || bolsas.iva">
-                        {{bolsas.generales +bolsas.manoObra +bolsas.materiales +bolsas.imposiciones + bolsas.iva | number : '1.0-0' | comatopoint}}
-                    </span>
-                </div>
+            </div>
+            <div class="tblLine fila-total" *ngIf="centroCostoBolsas.length">
+                <div>Total</div>
+                <div class="text-right">$ {{totales.generales | number : '1.0-0' | comatopoint}}</div>
+                <div class="text-right">$ {{totales.manoObra | number : '1.0-0' | comatopoint}}</div>
+                <div class="text-right">$ {{totales.materiales | number : '1.0-0' | comatopoint}}</div>
+                <div class="text-right">$ {{totales.imposiciones | number : '1.0-0' | comatopoint}}</div>
+                <div class="text-right">$ {{totales.iva | number : '1.0-0' | comatopoint}}</div>
+                <div class="text-right">$ {{totales.total | number : '1.0-0' | comatopoint}}</div>
+            </div>
+            <div class="aviso-error" *ngIf="hayErrores && !actualizando">
+                <i class="fa fa-exclamation-triangle"></i> Algunos centros no se pudieron consultar (marcados con el ícono). Prueba con
+                <i class="fa fa-refresh"></i>.
             </div>
         </section>
         <section class="botones">
@@ -56,9 +68,11 @@
                 </div>
             </div>
         </section>
+        <!-- Solo tapa todo mientras no hay ninguna fila que mostrar -->
         <div class="Loading" *ngIf="loading">
             <span class="spinner">
-              <i class="fa fa-spinner fa-spin"></i>
+                <i class="fa fa-spinner fa-spin"></i>
+                <small *ngIf="totalConsultas">Cargando {{ completadas }} de {{ totalConsultas }}...</small>
             </span>
         </div>
     </div>

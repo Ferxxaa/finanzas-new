@@ -201,6 +201,16 @@ export class BuscadorComponent implements OnInit, OnChanges {
     this.event.emit(this.buscador);
   }
 
+  /** Botón X del encabezado: cierra el panel sin tocar la búsqueda (pantallas antiguas: emite como el clic afuera). */
+  CerrarPanel() {
+    this.contadorCerrar = 0;
+    if (this.cerrar.observers.length > 0) {
+      this.cerrar.emit();
+    } else {
+      this.event.emit(this.buscador);
+    }
+  }
+
   /** Deja todos los campos vacíos y emite la búsqueda vacía (el padre la toma como "limpiar"). */
   Limpiar() {
     this.cargarValores(null);
