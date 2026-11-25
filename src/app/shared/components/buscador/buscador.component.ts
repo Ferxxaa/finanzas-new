@@ -178,6 +178,13 @@ export class BuscadorComponent implements OnInit, OnChanges {
     this.buscador.termino = temp ? this._sComunesFechas.retFechaParaGuardar(temp) : null;
   }
 
+  /** Evita el submit nativo del formulario (recargaría toda la página). */
+  evitarRecarga(e: any) {
+    if (e && e.preventDefault) { e.preventDefault(); }
+    if (e && e.stopPropagation) { e.stopPropagation(); }
+    return false;
+  }
+
   Buscar() {
     // Las fechas se vuelven a leer: si se eligieron con el calendario puede no haber pasado el focusout
     this.asignaFechaInicio();
@@ -198,7 +205,12 @@ export class BuscadorComponent implements OnInit, OnChanges {
     this.buscador.estado = Number(this.buscador.estado) || 0;
 
     this.contadorCerrar = 0;
-    this.event.emit(this.buscador);
+    // Si algo falla en el padre al aplicar la búsqueda, no se corta aquí (y el form nunca hace submit nativo)
+    try {
+      this.event.emit(this.buscador);
+    } catch (err) {
+      console.error('Buscador: error al aplicar la búsqueda', err);
+    }
   }
 
   /** Botón X del encabezado: cierra el panel sin tocar la búsqueda (pantallas antiguas: emite como el clic afuera). */
