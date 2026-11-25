@@ -1,4 +1,5 @@
-<form (ngSubmit)="Buscar()" autocomplete="off">
+<!-- (submit) con preventDefault: aunque algo falle al buscar, el navegador nunca hace el submit nativo (que recarga la página) -->
+<form (ngSubmit)="Buscar()" (submit)="evitarRecarga($event)" autocomplete="off">
 <div class="desplegable">
 
     <!-- Encabezado -->

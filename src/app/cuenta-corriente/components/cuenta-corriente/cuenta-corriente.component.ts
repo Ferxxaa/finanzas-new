@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, OnInit, ViewChild } from "@angular/core";
+import { AfterViewInit, ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit, ViewChild } from "@angular/core";
 
 import { mOrdenCompra } from "../../../models/mOrdenCompra";
 import { mCuentas } from "../../../models/mCuentas";
@@ -44,7 +44,7 @@ const KEY_FILTRO_CUENTA_CORRIENTE = "cuentaCorriente.filtro";
     SCuentaCorrienteService
   ],
 })
-export class CuentaCorrienteComponent implements OnInit, AfterViewInit {
+export class CuentaCorrienteComponent implements OnInit, AfterViewInit, OnDestroy {
   Flujos: Array<any>;
   Pendientes: Array<any>;
   Confirmados: Array<any>;
@@ -90,6 +90,21 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit {
   cuentaCorrienteConfirmados$: Observable<CuentaCorriente[]>
   cuentaCorrientePendientes$: Observable<CuentaCorriente[]>
 
+  /**
+   * Búsqueda instantánea: los datos se traen UNA vez y quedan en memoria.
+   * Buscar / limpiar solo filtra estas listas (no vuelve a llamar al servidor).
+   * El servidor se consulta de nuevo solo al actualizar (botón refrescar, al guardar o cerrar un movimiento).
+   */
+  private todosConfirmados: CuentaCorriente[] = null;
+  private todosPendientes: CuentaCorriente[] = null;
+  /** Lo que se muestra (con la búsqueda aplicada). null = aún no carga. */
+  confirmadosVista: CuentaCorriente[] = null;
+  pendientesVista: CuentaCorriente[] = null;
+  /** true mientras se traen datos del servidor (los de antes siguen a la vista). */
+  cargandoDatos: boolean = false;
+  private subsCarga: any[] = [];
+  private turnoServidor: number = 0;
+
   constructor(
     private _sOrdenComra: sOrdenComra,
     private _sCuentas: sCuentas,
@@ -99,7 +114,9 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit {
     private _sOrdenPedido: sOrdenPedido,
     private _sComunesFechas: comunesFechas,
     private _sCajaChica: sCajaChica,
-    private _sCuentaCorriente: SCuentaCorrienteService
+    private _sCuentaCorriente: SCuentaCorrienteService,
+    private zone: NgZone,
+    private cdr: ChangeDetectorRef
   ) {
     this.buscador = false;
     this.filtro = this.leerFiltroGuardado();
@@ -120,16 +137,13 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit {
     this.idOC = null;
     this.idOP = null;
     // this.Ordenes$ = this._sOrdenComra.getCuentaCorriente();
-    // Si hay una búsqueda guardada se aplica en ngAfterViewInit (necesita el buscador ya creado)
-    if (!this.filtro) {
-      this.cuentaCorrienteConfirmados$ = this._sCuentaCorriente.getCuentaCorrienteConfirmados();
-      this.cuentaCorrientePendientes$ = this._sCuentaCorriente.getCuentaCorrientePendientes();
-    }
+    // Los datos se cargan una sola vez en ngOnInit (cargarTodo); la búsqueda guardada se aplica al llegar.
   }
 
   ngOnInit() {
     // console.clear();
     this.loading = false;
+    this.cargarTodo();
     // this._sMonto.getMonto().subscribe((res) => {
     //   this.total = res[0].partida;
     // this.cargaDatos();
@@ -138,11 +152,11 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit {
   }
 
   ngAfterViewInit() {
-    // Al volver a la pantalla se reaplica la búsqueda guardada.
-    // setTimeout: evita el "ExpressionChangedAfterItHasBeenChecked" al cambiar los observables en este ciclo.
-    if (this.filtro) {
-      setTimeout(() => this.recargar());
-    }
+    // La búsqueda guardada se aplica sola cuando llegan los datos (cargarTodo → aplicarFiltro)
+  }
+
+  ngOnDestroy() {
+    this.subsCarga.forEach(s => s && s.unsubscribe && s.unsubscribe());
   }
 
   // ---------------- Búsqueda persistente ----------------
@@ -173,24 +187,200 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit {
   }
 
   /**
-   * Vuelve a traer los datos respetando la búsqueda activa.
-   * Se usa al actualizar, al cerrar un movimiento y al volver a la pantalla.
+   * Vuelve a traer los datos del servidor (botón refrescar, al guardar o cerrar un movimiento).
+   * Mientras llegan, se sigue viendo lo de antes; al llegar se reaplica la búsqueda activa.
    */
   recargar() {
-    if (this.filtro && this.BuscadorComponent) {
-      this.cuentaCorrienteConfirmados$ = this.BuscadorComponent.retCuentacorrienteConfirmados(this.filtro);
-      this.cuentaCorrientePendientes$ = this.BuscadorComponent.retCuentacorrientePendientes(this.filtro);
-    } else {
-      this.cuentaCorrienteConfirmados$ = this._sCuentaCorriente.getCuentaCorrienteConfirmados();
-      this.cuentaCorrientePendientes$ = this._sCuentaCorriente.getCuentaCorrientePendientes();
-    }
+    this.cargarTodo();
   }
 
-  /** Quita la búsqueda (solo cuando el usuario lo pide) y vuelve a mostrar todo. */
+  /** Trae TODO (confirmados y pendientes) una vez y lo deja en memoria. */
+  private cargarTodo() {
+    this.subsCarga.forEach(s => s && s.unsubscribe && s.unsubscribe());
+    this.cargandoDatos = true;
+    let pendientesPorLlegar = 2;
+    const listo = () => {
+      pendientesPorLlegar--;
+      if (pendientesPorLlegar === 0) {
+        this.cargandoDatos = false;
+        this.aplicarFiltro();
+      }
+    };
+    // zone.run + detectChanges: la pantalla se actualiza apenas llegan los datos, venga de donde venga la respuesta
+    const enZona = (fn: () => void) => this.zone.run(() => {
+      fn();
+      try { this.cdr.detectChanges(); } catch (e) { }
+    });
+    this.subsCarga = [
+      this._sCuentaCorriente.getCuentaCorrienteConfirmados().subscribe(
+        (res: any) => enZona(() => { this.todosConfirmados = this.comoLista(res); listo(); }),
+        (err: any) => enZona(() => {
+          console.error('Cuenta corriente (confirmados):', err);
+          if (this.todosConfirmados === null) { this.todosConfirmados = []; }
+          listo();
+        })
+      ),
+      this._sCuentaCorriente.getCuentaCorrientePendientes().subscribe(
+        (res: any) => enZona(() => { this.todosPendientes = this.comoLista(res); listo(); }),
+        (err: any) => enZona(() => {
+          console.error('Cuenta corriente (pendientes):', err);
+          if (this.todosPendientes === null) { this.todosPendientes = []; }
+          listo();
+        })
+      )
+    ];
+  }
+
+  /** La respuesta puede venir como arreglo o envuelta ({ data: [...] }, etc.). */
+  private comoLista(res: any): any[] {
+    if (Array.isArray(res)) { return res; }
+    if (res && typeof res === 'object') {
+      const claves = ['data', 'datos', 'items', 'result', 'results', 'rows'];
+      for (let i = 0; i < claves.length; i++) {
+        if (Array.isArray(res[claves[i]])) { return res[claves[i]]; }
+      }
+    }
+    console.warn('Cuenta corriente: respuesta inesperada', res);
+    return [];
+  }
+
+  /** Aplica la búsqueda activa sobre lo que ya está en memoria: instantáneo. */
+  aplicarFiltro() {
+    if (this.todosConfirmados === null || this.todosPendientes === null) {
+      // Aún no llegan los datos (o falló la carga): se mantiene lo que haya
+      this.confirmadosVista = this.todosConfirmados;
+      this.pendientesVista = this.todosPendientes;
+      return;
+    }
+    const f = this.filtro;
+    if (!f) {
+      this.confirmadosVista = this.todosConfirmados;
+      this.pendientesVista = this.todosPendientes;
+      return;
+    }
+    if (this.sePuedeFiltrarLocal(f)) {
+      this.confirmadosVista = this.filtrarLista(this.todosConfirmados, f, 1);
+      this.pendientesVista = this.filtrarLista(this.todosPendientes, f, 0);
+      return;
+    }
+    // Respaldo: si los datos no traen algún campo de la búsqueda, se le pide al servidor (lo de antes sigue a la vista)
+    this.filtrarEnServidor(f);
+  }
+
+  private filtrarEnServidor(f: Buscador) {
+    if (!this.BuscadorComponent) { return; }
+    const turno = ++this.turnoServidor;
+    this.cargandoDatos = true;
+    let faltan = 2;
+    const fin = () => { if (--faltan === 0 && turno === this.turnoServidor) { this.cargandoDatos = false; } };
+    this.BuscadorComponent.retCuentacorrienteConfirmados(f).subscribe(
+      (res: any) => this.zone.run(() => { if (turno === this.turnoServidor) { this.confirmadosVista = this.comoLista(res); } fin(); }),
+      () => this.zone.run(() => fin())
+    );
+    this.BuscadorComponent.retCuentacorrientePendientes(f).subscribe(
+      (res: any) => this.zone.run(() => { if (turno === this.turnoServidor) { this.pendientesVista = this.comoLista(res); } fin(); }),
+      () => this.zone.run(() => fin())
+    );
+  }
+
+  // ---------- Filtro en memoria (mismas reglas que la búsqueda de siempre) ----------
+
+  private texto(v: any): string {
+    return v === null || v === undefined ? '' : String(v).trim();
+  }
+
+  private normal(v: any): string {
+    return this.texto(v).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+
+  /** 'YYYY-MM-DD' de un valor de fecha (string ISO o Date). */
+  private dia(v: any): string {
+    if (!v) { return ''; }
+    if (v instanceof Date) {
+      return v.getUTCFullYear() + '-' + ('0' + (v.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + v.getUTCDate()).slice(-2);
+    }
+    const s = String(v);
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) { return m[1] + '-' + m[2] + '-' + m[3]; }
+    const d = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    return d ? d[3] + '-' + d[2] + '-' + d[1] : '';
+  }
+
+  private valFecha(r: any): any { return r.fecha; }
+  private valOC(r: any): string { return this.texto(r.ordenCompra !== undefined && r.ordenCompra !== null ? r.ordenCompra : (r.folio || r.numeroOC)); }
+  private valProveedor(r: any): string {
+    const p = r.proveedor;
+    if (p && typeof p === 'object') { return this.texto(p.nombre); }
+    return this.texto(p !== undefined && p !== null ? p : r.nombreProveedor);
+  }
+  /** Puede venir como subCentro.nombre (centro de costo de la fila) u otros nombres. */
+  private valsCentroCosto(r: any): string[] {
+    const lista: string[] = [];
+    const add = (x: any) => { const s = this.texto(x); if (s) { lista.push(this.normal(s)); } };
+    if (r.subCentro && typeof r.subCentro === 'object') { add(r.subCentro.nombre); }
+    add(r.nombreSubCentroCosto);
+    add(r.nombreCentroCosto);
+    if (typeof r.subCentroCosto === 'string') { add(r.subCentroCosto); }
+    if (r.centroCosto && typeof r.centroCosto === 'object') { add(r.centroCosto.nombre); } else { add(r.centroCosto); }
+    return lista;
+  }
+  private valFactura(r: any): string { return this.texto(r.factura); }
+  private valPago(r: any): string { return this.texto(r.numero !== undefined && r.numero !== null ? r.numero : (r.numeroPago || r.referencia)); }
+
+  /** ¿Los datos traen los campos que pide la búsqueda? (si no, se usa el servidor) */
+  private sePuedeFiltrarLocal(f: Buscador): boolean {
+    const todas = (this.todosConfirmados || []).concat(this.todosPendientes || []);
+    if (!todas.length) { return true; }
+    const hay = (fn: (r: any) => boolean) => todas.some(fn);
+    const b: any = f;
+    if ((b.inicio || b.termino) && !hay(r => !!this.dia(this.valFecha(r)))) { return false; }
+    if (b.oc && !hay(r => r.ordenCompra !== undefined || r.folio !== undefined || r.numeroOC !== undefined)) { return false; }
+    if (b.proveedor && !hay(r => !!this.valProveedor(r))) { return false; }
+    if (b.cCosto && !hay(r => this.valsCentroCosto(r).length > 0)) { return false; }
+    if (b.factura && !hay(r => r.factura !== undefined)) { return false; }
+    if (b.pago && !hay(r => r.numero !== undefined || r.numeroPago !== undefined || r.referencia !== undefined)) { return false; }
+    if (Number(b.estado) > 0 && !hay(r => r.ingresoEgreso !== undefined && r.estadoPago !== undefined)) { return false; }
+    return true;
+  }
+
+  /** tipo: 1 = confirmados, 0 = pendientes (como filtraEstado). */
+  private filtrarLista(lista: CuentaCorriente[], f: Buscador, tipo: number): CuentaCorriente[] {
+    const b: any = f;
+    const desde = this.dia(b.inicio);
+    const hasta = this.dia(b.termino);
+    const oc = this.normal(b.oc);
+    const prov = this.normal(b.proveedor);
+    const cc = this.normal(b.cCosto);
+    const fac = this.normal(b.factura);
+    const pago = this.normal(b.pago);
+
+    let res = lista.filter((r: any) => {
+      if (desde || hasta) {
+        const d = this.dia(this.valFecha(r));
+        if (!d) { return false; }
+        if (desde && d < desde) { return false; }
+        if (hasta && d > hasta) { return false; }
+      }
+      if (oc && this.normal(this.valOC(r)).indexOf(oc) < 0) { return false; }
+      if (prov && this.normal(this.valProveedor(r)) !== prov) { return false; }
+      if (cc && this.valsCentroCosto(r).indexOf(cc) < 0) { return false; }
+      if (fac && this.normal(this.valFactura(r)).indexOf(fac) < 0) { return false; }
+      if (pago && this.normal(this.valPago(r)) !== pago) { return false; }
+      return true;
+    });
+    if (Number(b.estado) > 0) {
+      res = this.filtraEstado(String(b.estado), res, tipo);
+    }
+    return res;
+  }
+
+  /** Quita la búsqueda (solo cuando el usuario lo pide) y vuelve a mostrar todo, al instante. */
   limpiarBusqueda() {
     this.filtro = null;
     this.guardarFiltro(null);
-    this.recargar();
+    this.turnoServidor++;
+    if (this.todosConfirmados !== null && this.todosPendientes !== null) { this.cargandoDatos = false; }
+    this.aplicarFiltro();
   }
 
   /** Texto corto de la búsqueda activa, para mostrarlo sobre la tabla. */
@@ -882,7 +1072,7 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit {
     // Copia: el buscador puede seguir modificando su objeto después de emitir
     this.filtro = JSON.parse(JSON.stringify(e));
     this.guardarFiltro(this.filtro);
-    this.recargar();
+    this.aplicarFiltro(); // en memoria: instantáneo, sin volver a pedir datos
   }
 
   filtrando(e) {

@@ -12,6 +12,7 @@
                     <strong>Cuenta Corriente</strong>
                 </h4>
                 <div class="buscador">
+                    <i class="fa fa-spinner fa-spin" *ngIf="cargandoDatos" title="Actualizando datos..." style="font-size:16px;cursor:default;"></i>
                     <i class="fa fa-money" (click)="bolsas=true"></i>
                     <i class="fa fa-bar-chart-o" (click)="graficar()"></i>
                     <i class="fa fa-refresh" (click)="cargaDatosOrigen()"></i>
@@ -82,7 +83,7 @@
                                                 </div>
                                             </li>
                                             <ng-container
-                                                *ngIf="cuentaCorrienteConfirmados$ | async as confirmados else NoData">
+                                                *ngIf="confirmadosVista as confirmados; else NoData">
                                                 <li>
                                                     <!-- <app-item-cuenta-corriente [flujo]="flujo" [fechaPrevia]="Confirmados[i-1]"></app-item-cuenta-corriente> -->
                                                     <!-- <ul class="desplegar limit" id="irAlFinal">
@@ -189,7 +190,7 @@
                                                     </div>
                                                 </li>
                                             </ng-container>
-                                            <li *ngIf="cuentaCorrientePendientes$ | async as pendiente else NoData">
+                                            <li *ngIf="pendientesVista as pendiente; else NoData">
                                                 <!-- 'Proyeccion':flujo.estadoPago==-1, -->
                                                 <!-- <ul class="limit2">
                                                     <li *ngFor="let flujo of Pendientes; let i = index">
