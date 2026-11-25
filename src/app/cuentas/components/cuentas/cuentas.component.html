@@ -138,7 +138,7 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <tr *ngFor="let cuenta of cuentas; let i = index" (click)="popUp(i)">
+                                    <tr *ngFor="let cuenta of cuentas; let i = index" class="fila-cuenta" (click)="popUp(i)">
                                         <td>{{cuenta.nombre}}</td>
                                         <td>{{cuenta.rut}}</td>
                                         <td>{{cuenta.razonSocial}}</td>
@@ -155,8 +155,8 @@
                                             $ {{cuenta.saldo - cuenta.montoUtilizado | number : '1.0-0' | comatopoint }}
                                         </td>
                                     </tr>
-                                    <tr>
-                                        <td></td>
+                                    <tr class="fila-total">
+                                        <td>TOTAL</td>
                                         <td></td>
                                         <td></td>
                                         <td>

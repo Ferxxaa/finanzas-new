@@ -41,9 +41,33 @@ table tbody tr td:nth-child(7) {
     font-weight: bold;
 }
 
-tbody tr:nth-last-child() {
-    background-color: transparent;
-    border-left: none;
-    border-right: none;
-    border-bottom: none;
+/* Filas de cuentas: blanco / gris muy suave (reemplaza la franja amarilla global de table-striped) */
+.table tbody tr.fila-cuenta td {
+    background-color: #ffffff !important;
+    transition: background-color .12s;
+}
+
+.table tbody tr.fila-cuenta:nth-of-type(odd) td {
+    background-color: #f6f7f8 !important;
+}
+
+/* Solo la fila bajo el mouse: amarillo pastel (va después para ganarle a las franjas) */
+.table tbody tr.fila-cuenta:hover td {
+    background-color: #fff4c2 !important;
+}
+
+/* Fila de totales destacada en verde */
+.table tbody tr.fila-total td {
+    background-color: #e3f5dc !important;
+    color: #1d5c14;
+    font-weight: 700;
+    border-top: 2px solid #1a9702;
+}
+
+.table tbody tr.fila-total:hover {
+    cursor: default;
+}
+
+.table tbody tr.fila-total:hover td {
+    background-color: #e3f5dc !important;
 }

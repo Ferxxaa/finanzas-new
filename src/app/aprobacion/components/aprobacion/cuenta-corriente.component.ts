@@ -1,4 +1,5 @@
 import { Component, HostListener, OnInit } from "@angular/core";
+import { Router } from "@angular/router";
 
 import { estadoPago, mOrdenCompra } from "../../../models/mOrdenCompra";
 import { mCuentas } from "../../../models/mCuentas";
@@ -103,7 +104,8 @@ export class aprobacion implements OnInit {
         private _sCentroCosto: sCentroCosto,
         private _sComunesFecha: comunesFechas,
         private _sBolsas: sBolsas,
-        private movimientoService: sMovimientoService
+        private movimientoService: sMovimientoService,
+        private router: Router
     ) {
         this.tiposMovimiento = environment.tiposOC;
         this.movimientos$ = this.movimientoService.getPorAprobar();
@@ -123,6 +125,11 @@ export class aprobacion implements OnInit {
         this.celular = this.isMobile();
         this.urlVerOc = 'http://trazas-nbi.com:3700/api/adjuntarOC/'
         // this.ordenCompra = { _id: null, folio: null, proveedor: null, centroCosto: null, subCentroCosto: null, tipoGasto: null, subTipoGasto: null, metodoPago: null, Items: null, estadosPagos: null, solicita: null, descripcion: null, despacho: null, usuarioCreador: null, usuarioAprovador: null, evaluacionCantidad: null, evaluacionCalidad: null, observacionCantidad: null, observacionCalidad: null, Estado: null, fechaCreacion: null }
+    }
+
+    /** Botón del encabezado: vuelve a Cuenta Corriente. */
+    volverCuentaCorriente() {
+        this.router.navigate(["/Cuenta"]);
     }
 
     clean() {
