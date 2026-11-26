@@ -8,7 +8,7 @@
                     </span>
                 </div>
                 <div class="col-3" *ngIf="centroCosto">
-                    $ {{centroCosto.montoProgramado - montoOtasBolsas - pagosTotal | number : '1.0-0' | comatopoint}}
+                    $ {{saldoDisponible | number : '1.0-0' | comatopoint}}
                 </div>
             </div>
         </header>
@@ -68,9 +68,9 @@
                         </div>
                         <div class="col-3 text-right">
                             <input class="form-control" min=0 type="number" placeholder="Monto Asignado"
-                                name="{{'txtMonto' + i}}" [(ngModel)]="pago.monto" (change)="calcPagosTotal()"
+                                name="{{'txtMonto' + i}}" [ngModel]="pago.monto" (ngModelChange)="onCambioMonto(pago, $event)"
                                 *ngIf="validateFecha(pago.fechaPago)">
-                            <span *ngIf="!validateFecha(pago.fechaPago)">${{pago.monto}}</span>
+                            <span *ngIf="!validateFecha(pago.fechaPago)">${{pago.monto | number:'1.0-0' | comatopoint}}</span>
                         </div>
                         <div class="col-3 text-right">
                             <span>${{pago.gastado | number | comatopoint}}</span>

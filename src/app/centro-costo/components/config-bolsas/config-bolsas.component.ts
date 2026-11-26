@@ -59,25 +59,45 @@ export class ConfigBolsasComponent implements OnInit {
     this.txtBotonGuardar = "Guardar"
   }
 
+  /** Los montos pueden venir del backend como texto ("150000"): con "+" se concatenan en vez de sumar. */
+  private num(valor: any): number {
+    const n = Number(valor);
+    return isFinite(n) ? n : 0;
+  }
+
+  /** Deja monto y gastado de cada pago como número. */
+  private normalizarPagos(pagos: any[]): any[] {
+    (pagos || []).forEach(p => {
+      p.monto = p.monto === null || p.monto === undefined || p.monto === '' ? null : this.num(p.monto);
+      p.gastado = this.num(p.gastado);
+    });
+    return pagos || [];
+  }
+
   limpiar() {
     this.cantPagos = 1;
     this.bolsa = this.bolsaService.init();
     this.bolsa.centroCosto = this.centroCosto.idCentroCosto;
     this.bolsa.areaNegocio = this.centroCosto.areaNegocio.idAreaNegocio;
+    this.normalizarPagos(this.bolsa.pagosBolsa);
     this.pagosTotal = 0;
+    this.pagosTotalGastado = 0;
+    this.pagosTotalDisponible = 0;
     this.montoOtasBolsas = 0;
     this.tiposUtilizados = [];
+    $("[name='chkTipoDato']").prop("checked", false);
     this.tipoGastoService.getTiposGastos().subscribe(res => {
       this.TiposGastos = res;
     });
     this.bolsaService.getBolsaByIdCentroCosto(this.centroCosto.idCentroCosto).subscribe(res => {
-      this.bolsas = res
+      this.bolsas = res || [];
+      this.bolsas.forEach(b => this.normalizarPagos(b.pagosBolsa));
       this.calcTotalPagosBolsa(this.bolsa.tipoBolsa);
+      this.calcPagosTotal();
     });
   }
 
   ngOnInit() {
-    console.clear();
     // console.log(this.centroCosto);
     // this.cargaTipoGastos();
     this.limpiar();
@@ -102,7 +122,7 @@ export class ConfigBolsasComponent implements OnInit {
   }
 
   calcTotalBolsa(pagosBolsa: PagosBolsa[]): number {
-    return pagosBolsa.reduce((acc, el) => acc + el.monto, 0)
+    return (pagosBolsa || []).reduce((acc, el) => acc + this.num(el.monto), 0)
   }
 
   // cargaDatosCentroCostoABolsa(_centroCosto) {
@@ -152,18 +172,21 @@ export class ConfigBolsasComponent implements OnInit {
   // }
 
   private otrasBolsas(tipoBolsa: number): Bolsa[] {
-    return this.bolsas.filter((bolsa) => bolsa.tipoBolsa != tipoBolsa);
+    return (this.bolsas || []).filter((bolsa) => Number(bolsa.tipoBolsa) !== Number(tipoBolsa));
   }
 
   tipoUtilizadoOtraBolsa(tipoBolsa: number, tipoGasto: string): boolean {
     if (this.bolsas) {
       let otrosTiposGasto: string[];
-      otrosTiposGasto = this.otrasBolsas(tipoBolsa).reduce((acc, el) => acc.concat(el.tipoGastos), []).map(el => el.nombreTipoGasto);
+      otrosTiposGasto = this.otrasBolsas(tipoBolsa).reduce((acc, el) => acc.concat(el.tipoGastos || []), []).map(el => el.nombreTipoGasto);
       return otrosTiposGasto.includes(tipoGasto);
     }
+    return false;
   }
 
   validateFecha(fechaPago: Date): boolean {
+    // Pago nuevo sin fecha: tiene que poder editarse (antes new Date(null) = 1970 y quedaba bloqueado)
+    if (!fechaPago) return true;
     const month = new Date().getMonth();
     const pagoMonth = new Date(fechaPago).getMonth();
     const year = new Date().getFullYear();
@@ -190,34 +213,54 @@ export class ConfigBolsasComponent implements OnInit {
   /********************** Funciones en pag **********************/
   addTipoGasto(index: number, nombre: string) {
     let checker: any = document.getElementById('chkTipoDato' + index);
-    if (checker.checked)
-      this.bolsa.tipoGastos.push(this.TiposGastos.find(el => el.nombreTipoGasto == nombre));
-    else {
+    if (!this.bolsa.tipoGastos) this.bolsa.tipoGastos = [];
+    if (checker.checked) {
+      const yaEsta = this.bolsa.tipoGastos.some(el => el.nombreTipoGasto == nombre);
+      if (!yaEsta) this.bolsa.tipoGastos.push(this.TiposGastos.find(el => el.nombreTipoGasto == nombre));
+    } else {
       const index = this.bolsa.tipoGastos.findIndex((el) => el.nombreTipoGasto == nombre);
-      this.bolsa.tipoGastos.splice(index, 1);
+      // Si no está, findIndex da -1 y splice(-1) borraba el ÚLTIMO tipo de gasto
+      if (index > -1) this.bolsa.tipoGastos.splice(index, 1);
     }
   }
 
   calcPagosTotal() {
-    this.pagosTotal = this.bolsa.pagosBolsa.reduce((acc, el) => acc + el.monto, 0);
-    this.pagosTotalGastado = this.bolsa.pagosBolsa.reduce((acc, el) => acc + el.gastado, 0);
-    this.pagosTotalDisponible = this.bolsa.pagosBolsa.reduce((acc, el) => acc + (el.monto - el.gastado), 0);
+    const pagos = (this.bolsa && this.bolsa.pagosBolsa) || [];
+    this.pagosTotal = pagos.reduce((acc, el) => acc + this.num(el.monto), 0);
+    this.pagosTotalGastado = pagos.reduce((acc, el) => acc + this.num(el.gastado), 0);
+    this.pagosTotalDisponible = pagos.reduce((acc, el) => acc + (this.num(el.monto) - this.num(el.gastado)), 0);
+  }
+
+  /** Se llama en cada tecla del monto: el saldo del encabezado se actualiza al tiro, no recién al salir del campo. */
+  onCambioMonto(pago: any, valor: any) {
+    pago.monto = valor === null || valor === undefined || valor === '' ? null : this.num(valor);
+    this.calcPagosTotal();
   }
 
   checkTipoGastoActivo() {
-    if (this.bolsa.tipoGastos)
+    if (this.bolsa.tipoGastos && this.TiposGastos)
       this.bolsa.tipoGastos.forEach((tipoGasto) => {
         const indexTipoGasto: number = this.TiposGastos.findIndex((allTiposGastos) => allTiposGastos.nombreTipoGasto == tipoGasto.nombreTipoGasto)
         $("#chkTipoDato" + indexTipoGasto).prop("checked", true);
       });
   }
 
-  bolsaActiva(tipoBolsa: number) {
-    const activa: Bolsa = this.bolsas.find(el => el.tipoBolsa == tipoBolsa)
+  bolsaActiva(tipoBolsaValor: any) {
+    // El select entrega texto ("1"): se pasa a número para comparar y guardar bien
+    const tipoBolsa = Number(tipoBolsaValor) || 0;
+    const activa: Bolsa = (this.bolsas || []).find(el => Number(el.tipoBolsa) === tipoBolsa)
     if (activa)
-      this.bolsa = { ...this.bolsa, pagosBolsa: this.bolsaService.parsePagosBolsaToPagosBolsa(activa.pagosBolsa), tipoGastos: activa.tipoGastos, idBolsa: activa.idBolsa }
-    else
+      this.bolsa = {
+        ...this.bolsa,
+        pagosBolsa: this.normalizarPagos(this.bolsaService.parsePagosBolsaToPagosBolsa(activa.pagosBolsa)),
+        // Copia: si no, al marcar/desmarcar se modificaba la bolsa original aunque no guardaras
+        tipoGastos: [...(activa.tipoGastos || [])],
+        idBolsa: activa.idBolsa
+      }
+    else {
       this.bolsa = this.bolsaService.init();
+      this.normalizarPagos(this.bolsa.pagosBolsa);
+    }
     this.bolsa.centroCosto = this.centroCosto.idCentroCosto;
     this.bolsa.areaNegocio = this.centroCosto.areaNegocio.idAreaNegocio;
     this.bolsa.tipoBolsa = tipoBolsa;
@@ -225,15 +268,18 @@ export class ConfigBolsasComponent implements OnInit {
     $("[name='chkTipoDato']").prop("checked", false);
     this.calcTotalPagosBolsa(this.bolsa.tipoBolsa);
     this.calcPagosTotal();
-    this._comunesFechas.calendario();
-    this.despliegaEstadosPagos();
-    this.checkTipoGastoActivo();
+    // Esperar a que Angular dibuje las filas nuevas: si no, los calendarios no existen todavía
+    // y las fechas quedaban vacías (y al salir del campo se borraba la fecha del pago).
+    setTimeout(() => {
+      this._comunesFechas.calendario();
+      this.despliegaEstadosPagos();
+      this.checkTipoGastoActivo();
+    });
   }
 
   private despliegaEstadosPagos() {
     this.bolsa.pagosBolsa.forEach((pago, i) => {
-      console.log(pago.fechaPago, new Date(pago.fechaPago));
-
+      if (!pago.fechaPago) return;
       this._comunesFechas.DespliegaFechaDateAdd1("#txtFecha" + i, new Date(pago.fechaPago));
     });
   }
@@ -248,28 +294,39 @@ export class ConfigBolsasComponent implements OnInit {
   /********************** Pagos **********************/
   asignaFechas(i) {
     const calendario = $("#txtFecha" + i);
-    console.log(calendario);
-    console.log(calendario.val());
-    console.log(this._comunesFechas.stringToFecha(calendario.val()));
-
-    this.bolsa.pagosBolsa[i].fechaPago = this._comunesFechas.stringToFecha(calendario.val());
+    const texto = calendario.val();
+    // Si el campo quedó vacío no se pisa la fecha que ya tenía el pago
+    if (!texto || !this.bolsa.pagosBolsa[i]) return;
+    const fecha = this._comunesFechas.stringToFecha(texto);
+    if (fecha && !isNaN(new Date(fecha).getTime())) {
+      this.bolsa.pagosBolsa[i].fechaPago = fecha;
+    }
   }
 
   agregaPagos() {
+    this.cantPagos = Math.max(1, Math.floor(Number(this.cantPagos) || 1));
+    const nuevos: number[] = [];
     if (this.cantPagos < this.bolsa.pagosBolsa.length) {
       this.bolsa.pagosBolsa.splice(this.cantPagos);
     } else {
       for (let i = this.bolsa.pagosBolsa.length; i < this.cantPagos; i++) {
         this.bolsa.pagosBolsa.push({ fechaPago: null, monto: null, gastado: 0, isActive: true, idPagoBolsa: null, fechaCreacion: new Date() });
         if (this.bolsa.pagosBolsa[i - 1] && this.bolsa.pagosBolsa[i - 1].fechaPago) {
-          let lastFecha = new Date(this.bolsa.pagosBolsa[i - 1].fechaPago);
-          this.bolsa.pagosBolsa[i].fechaPago = lastFecha;
-          this._comunesFechas.DespliegaFechaDate("#txtFecha" + i, new Date(this.bolsa.pagosBolsa[i].fechaPago));
+          this.bolsa.pagosBolsa[i].fechaPago = new Date(this.bolsa.pagosBolsa[i - 1].fechaPago);
+          nuevos.push(i);
         }
       }
     }
     this.calcPagosTotal();
-    this._comunesFechas.calendario();
+    // Las filas nuevas recién existen en el DOM después de este ciclo
+    setTimeout(() => {
+      this._comunesFechas.calendario();
+      nuevos.forEach(i => {
+        if (this.bolsa.pagosBolsa[i] && this.bolsa.pagosBolsa[i].fechaPago) {
+          this._comunesFechas.DespliegaFechaDate("#txtFecha" + i, new Date(this.bolsa.pagosBolsa[i].fechaPago));
+        }
+      });
+    });
   }
 
   confirmEliminar(bolsa: Bolsa) {
@@ -300,11 +357,13 @@ export class ConfigBolsasComponent implements OnInit {
       Swal.fire("Bolsas", "Debe tener pagos", "error");
       return false;
     }
-    if (!this.bolsa.tipoBolsa) {
+    if (!Number(this.bolsa.tipoBolsa)) {
       Swal.fire("Bolsas", "Debe seleccionar una bolsa", "error");
       return false;
     }
-    if (this.centroCosto.montoProgramado - this.montoOtasBolsas - this.pagosTotal < 0) {
+    this.calcTotalPagosBolsa(this.bolsa.tipoBolsa);
+    this.calcPagosTotal();
+    if (this.saldoDisponible < 0) {
       Swal.fire(
         "Bolsas",
         "El total no puede quedar en saldo negativo",
@@ -322,6 +381,10 @@ export class ConfigBolsasComponent implements OnInit {
     }
     if (this.valFechas(this.bolsa.pagosBolsa)) {
       Swal.fire("Bolsas", "Debe ingresar todas las fechas de proyección", "error");
+      return false;
+    }
+    if (this.bolsa.pagosBolsa.some(p => this.num(p.monto) < this.num(p.gastado))) {
+      Swal.fire("Bolsas", "Un pago no puede tener un monto menor a lo ya gastado", "error");
       return false;
     }
     return true;
@@ -344,9 +407,16 @@ export class ConfigBolsasComponent implements OnInit {
     });
   }
 
+  /** Saldo del centro de costo: programado − otras bolsas − esta bolsa (siempre como número). */
+  get saldoDisponible(): number {
+    if (!this.centroCosto) return 0;
+    return this.num(this.centroCosto.montoProgramado) - this.num(this.montoOtasBolsas) - this.num(this.pagosTotal);
+  }
+
   guardar() {
     if (this.validar()) {
       this.txtBotonGuardar = "Guardando"
+      this.bolsa.tipoBolsa = Number(this.bolsa.tipoBolsa);
       this.bolsaService.addBolsa(this.bolsa).subscribe(res => {
         this.txtBotonGuardar = "Guardar";
         Swal.fire(
@@ -355,6 +425,11 @@ export class ConfigBolsasComponent implements OnInit {
           "success"
         );
         this.limpiar();
+      }, err => {
+        // Antes, si fallaba, el botón quedaba pegado en "Guardando..." y no se avisaba nada
+        this.txtBotonGuardar = "Guardar";
+        console.error('Error al guardar la bolsa:', err);
+        Swal.fire("Bolsas", "No se pudo guardar la bolsa. Intenta de nuevo.", "error");
       })
       //   this.eliminaPagosVacios();
       //   this.corrigePagos();
@@ -403,6 +478,9 @@ export class ConfigBolsasComponent implements OnInit {
         "Se ha eliminado la Bolsa seleccionada",
         "success"
       );
+    }, err => {
+      console.error('Error al eliminar la bolsa:', err);
+      Swal.fire("Bolsas", "No se pudo eliminar la bolsa. Intenta de nuevo.", "error");
     });
     // console.log(bolsa);
     // this._sBolsas.deleteBolsa(bolsa)
