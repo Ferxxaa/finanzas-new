@@ -1,11 +1,17 @@
 import { Component, OnInit, Input, Output, EventEmitter } from '@angular/core';
 import { Observable } from 'rxjs';
+import 'rxjs/add/observable/forkJoin';
+import 'rxjs/add/observable/of';
+import 'rxjs/add/operator/map';
+import 'rxjs/add/operator/catch';
+import 'rxjs/add/operator/shareReplay';
 
-import { mGastos } from '../../../models/mGastos';
+import { environment } from '../../../../environments/environment';
 import { reportCentroCostoInterface } from '../../../models/nestReportCentroCostoInterface';
 import { sGastos } from '../../../services/sGastos.service';
 import { sOrdenComra } from '../../../services/sOrdenComra.service';
 import { viewReportCentroCostoService } from '../../../services/sViewReportCentroCosto.service';
+import { viewCentroCostoService } from '../../../services/sViewCentroCosto.service';
 
 declare var $: any;
 
@@ -16,12 +22,12 @@ declare var $: any;
   providers: [
     sGastos,
     sOrdenComra,
-    viewReportCentroCostoService
+    viewReportCentroCostoService,
+    viewCentroCostoService
   ]
 })
 export class ListaTipoGastoComponent implements OnInit {
 
-  // @Input() cCosto: string;
   @Input() idCentroCosto: number;
   @Output() cerrar = new EventEmitter;
 
@@ -29,48 +35,138 @@ export class ListaTipoGastoComponent implements OnInit {
   reportSubTipoGasto$: Observable<reportCentroCostoInterface[]>;
 
   TiposGastos: Array<any>;
-
   listTipoGasto: Array<any>;
-
   sumaTipos: number;
 
   constructor(
     private _sGastos: sGastos,
     private _sOrdenCompra: sOrdenComra,
-    private viewReportCentroCostoService: viewReportCentroCostoService
+    private viewReportCentroCostoService: viewReportCentroCostoService,
+    private viewCentroCostoService: viewCentroCostoService
   ) {
     this.TiposGastos = [];
     this.listTipoGasto = [];
   }
 
   ngOnInit() {
-    console.clear();
-    this.reportTipoGasto$ = this.viewReportCentroCostoService.getViewReportCentroCostoTipoGasto(this.idCentroCosto);
-    this.reportSubTipoGasto$ = this.viewReportCentroCostoService.getViewReportCentroCostoSubTipoGasto(this.idCentroCosto);
-    // this._sOrdenCompra.getOrdenComprabyCentroCosto(this.cCosto).subscribe(OC => {
-    //   this._sGastos.getGastos().subscribe(res => {
-    //     this.TiposGastos = res;
-    //     this.TiposGastos.forEach(TiposGasto => {
-    //       //Calcula Valores SubTipo Gasto
-    //       TiposGasto.subTipoGasto = TiposGasto.subTipoGasto.map(el => this.mapSubTipoGastoValor(el, OC, TiposGasto))
-    //       //Calcula el valor de todo el Tipo Gasto
-    //       TiposGasto.valor = TiposGasto.subTipoGasto.reduce((acc, el) => acc + el.valor, 0)
-    //       //Calcula Porcentajes por Sub Tipo de Gasto
-    //       TiposGasto.subTipoGasto.map(subTipo => ({ ...subTipo, porcentaje: subTipo.valor * 100 / TiposGasto.valor }));
-    //     });
-    //     this.sumaTipos = this.TiposGastos.reduce((acc, el) => acc + el.valor, 0);
-    //     //Calcula Porcentajes por Tipo de Gasto
-    //     this.TiposGastos = this.TiposGastos.map(TiposGasto => ({ ...TiposGasto, porcentaje: TiposGasto.valor * 100 / this.sumaTipos }));
+    const lista = (obs: Observable<any>) => obs.catch(() => Observable.of([]));
 
-    //     // setTimeout(() => {
-    //     //   this.TiposGastos.forEach(TiposGasto => {
-    //     //     this.listTipoGasto.push({ id: TiposGasto._id, height: $('#' + TiposGasto._id).height() })
-    //     //     $('#' + TiposGasto._id).height(0)
-    //     //   });
-    //     // }, 1);
+    const data$ = Observable.forkJoin(
+      lista(this.viewReportCentroCostoService.getViewReportCentroCostoTipoGasto(this.idCentroCosto)),
+      lista(this.viewReportCentroCostoService.getViewReportCentroCostoSubTipoGasto(this.idCentroCosto)),
+      lista(this.viewCentroCostoService.getViewCentroCostoByConfirmados(this.idCentroCosto)),
+      lista(this.viewCentroCostoService.getViewCentroCostoByPendientes(this.idCentroCosto))
+    ).map(([tipos, subTipos, confirmados, pendientes]: any[]) =>
+      this.agregarCajaChica(tipos || [], subTipos || [], (confirmados || []).concat(pendientes || []))
+    ).shareReplay(1);
 
-    //   });
-    // });
+    this.reportTipoGasto$ = data$.map(d => d.tipos);
+    this.reportSubTipoGasto$ = data$.map(d => d.subTipos);
+  }
+
+  /**
+   * El reporte del backend no incluye las cajas chicas (tipoOC 7).
+   * Se suman aquí a su tipo / subtipo de gasto y se recalculan totales y porcentajes.
+   */
+  private agregarCajaChica(tiposOriginal: any[], subTiposOriginal: any[], movimientos: any[]): { tipos: any[], subTipos: any[] } {
+    const tipos = tiposOriginal.map(t => ({ ...t }));
+    const subTipos = subTiposOriginal.map(s => ({ ...s }));
+
+    const normal = (v: any): string => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
+    const num = (v: any): number => { const n = Number(v); return isNaN(n) ? 0 : n; };
+    const esBolsa = (t: any): boolean => normal(t.nombreTipoGasto).indexOf('BOLSA') === 0;
+
+    // Cajas chicas no anuladas, sin duplicados
+    const vistos = {};
+    const cajas = (movimientos || []).filter((m: any) => {
+      if (!m || Number(m.tipoOC) !== Number(environment.tiposOC.cajaChica)) { return false; }
+      if (Number(m.estado) === Number(environment.estadoEP.Anulado)) { return false; }
+      const clave = [m.idMovimiento, String(m.fechaPago || '').substring(0, 10), Math.round(num(m.monto))].join('|');
+      if (vistos[clave]) { return false; }
+      vistos[clave] = true;
+      return true;
+    });
+
+    if (!cajas.length) {
+      return { tipos: tiposOriginal, subTipos: subTiposOriginal };
+    }
+
+    // Fila "CAJA CHICA" que ya trae el reporte (subtipo exacto), para juntar ahí todas las cajas chicas
+    const subCajaChicaBase = subTipos.find(s => normal(s.nombreSubTipoGasto) === 'CAJA CHICA');
+    const tipoCajaChicaBase = subCajaChicaBase
+      ? tipos.find(t => String(t.idTipoGasto) === String(subCajaChicaBase.idTipoGasto))
+      : null;
+
+    cajas.forEach((caja: any) => {
+      let nombreTipo = caja.nombreTipoGasto || 'CAJA CHICA';
+      let nombreSub = caja.nombreSubtipoGasto || caja.nombreSubTipoGasto || 'CAJA CHICA';
+      const monto = Math.abs(num(caja.monto));
+
+      // Cualquier subtipo "CAJA CHICA ..." (ej. CAJA CHICA OFICINA) se suma en la fila CAJA CHICA
+      if (normal(nombreSub).indexOf('CAJA CHICA') >= 0 && tipoCajaChicaBase) {
+        nombreTipo = tipoCajaChicaBase.nombreTipoGasto;
+        nombreSub = subCajaChicaBase.nombreSubTipoGasto;
+      }
+
+      // Tipo de gasto
+      let tipo = tipos.find(t => !esBolsa(t) && normal(t.nombreTipoGasto) === normal(nombreTipo));
+      if (!tipo) {
+        tipo = {
+          idTipoGasto: caja.idTipoGasto || ('cc-' + normal(nombreTipo).replace(/[^A-Z0-9]/g, '')),
+          nombreTipoGasto: nombreTipo,
+          monto: 0,
+          iva: 0,
+          boleta: 0,
+          total: 0
+        };
+        const primeraBolsa = tipos.findIndex(t => esBolsa(t));
+        if (primeraBolsa >= 0) {
+          tipos.splice(primeraBolsa, 0, tipo);
+        } else {
+          tipos.push(tipo);
+        }
+      }
+      tipo.monto = num(tipo.monto) + monto;
+
+      // Sub tipo de gasto
+      let sub = subTipos.find(s => String(s.idTipoGasto) === String(tipo.idTipoGasto) &&
+        normal(s.nombreSubTipoGasto) === normal(nombreSub));
+      if (!sub) {
+        sub = {
+          idTipoGasto: tipo.idTipoGasto,
+          nombreTipoGasto: tipo.nombreTipoGasto,
+          nombreSubTipoGasto: nombreSub,
+          monto: 0,
+          iva: 0,
+          boleta: 0,
+          total: 0
+        };
+        subTipos.push(sub);
+      }
+      sub.monto = num(sub.monto) + monto;
+    });
+
+    // Total sin bolsa = suma de los tipos que no son bolsa (las bolsas mantienen su total)
+    const totalSinBolsa = tipos.filter(t => !esBolsa(t)).reduce((acc, t) => acc + num(t.monto), 0);
+    tipos.forEach(t => {
+      if (!esBolsa(t)) {
+        t.total = totalSinBolsa;
+        t.iva = num(t.iva);
+        t.boleta = num(t.boleta);
+      }
+    });
+
+    // El % del subtipo es sobre el monto de su tipo
+    subTipos.forEach(s => {
+      const padre = tipos.find(t => String(t.idTipoGasto) === String(s.idTipoGasto));
+      if (padre && !esBolsa(padre)) {
+        s.total = num(padre.monto);
+        s.iva = num(s.iva);
+        s.boleta = num(s.boleta);
+      }
+    });
+
+    return { tipos, subTipos };
   }
 
   mapSubTipoGastoValor(subTipo, ocArr, tipoGasto): Object {
@@ -84,12 +180,7 @@ export class ListaTipoGastoComponent implements OnInit {
   }
 
   abrir(id) {
-
     $('#' + id).toggleClass("h0");
-    // if (!$('#' + id).height())
-    //   $('#' + id).toggleclas(this.listTipoGasto.find(el => el.id == id).height);
-    // else
-    //   $('#' + id).height(0);
   }
 
 }

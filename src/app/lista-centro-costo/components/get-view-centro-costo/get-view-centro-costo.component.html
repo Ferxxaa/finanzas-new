@@ -60,7 +60,10 @@
             <span *ngIf="contenido.estado==4">Cobrado</span>
             <span *ngIf="contenido.estado!=4">Pendiente</span>
           </ng-container>
-
+          <ng-container *ngIf="esCajaChica(contenido)">
+            <span *ngIf="contenido.estado == estadosEP.Anulado">Anulado</span>
+            <span *ngIf="contenido.estado != estadosEP.Anulado">Pagado</span>
+          </ng-container>
         </div>
       </td>
       <td [ngStyle]="{'color': contenido.colorLetrasSTP, 'background-color': contenido.colorFondoSTP}">
@@ -95,3 +98,93 @@
 <app-op-pop-up [idMovimiento]="idMovimientoEP" *ngIf="idMovimientoEP" (close)="idMovimientoEP=null" (update)="update()"></app-op-pop-up>
 <app-directo-pop-up [idMovimiento]="egreso" *ngIf="egreso" (close)="egreso=null" (update)="update()"></app-directo-pop-up>
 <app-directo-ingreso-pop-up [idMovimiento]="ingreso" *ngIf="ingreso" (close)="ingreso=null" (update)="update()"></app-directo-ingreso-pop-up>
+
+<!-- Caja chica -->
+<style>
+  .cc-fondo { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-color: rgba(0,0,0,.45); z-index: 1050; display: flex; align-items: center; justify-content: center; }
+  .cc-popup { background: #fff; width: 900px; max-width: 95vw; max-height: 90vh; overflow-y: auto; padding: 15px 25px 20px; border-radius: 3px; box-shadow: 0 5px 25px rgba(0,0,0,.3); font-size: 13px; cursor: default; }
+  .cc-titulo { background-color: #d1d1d1; text-align: center; font-weight: bold; font-size: 16px; padding: 4px 0; margin-bottom: 10px; }
+  .cc-caja { border: 1px solid #8a8a8a; padding: 8px 10px; margin-bottom: 10px; }
+  .cc-caja .row { margin-bottom: 6px; }
+  .cc-label { display: block; font-weight: bold; font-size: 12px; text-align: center; margin-bottom: 3px; }
+  .cc-valor { border-bottom: 1px solid #c7c7c7; padding: 4px 6px; min-height: 26px; }
+  .cc-ayuda { display: flex; align-items: flex-end; justify-content: flex-end; font-size: 11px; color: #777; }
+  .cc-select { padding: 1px 12px; font-size: 12px; height: calc(1.5em + .75rem + 2px); }
+  .cc-botones { display: flex; justify-content: center; }
+  .cc-botones .btn { margin: 0 4px; min-width: 80px; }
+</style>
+<div class="cc-fondo" *ngIf="cajaChica" (click)="cerrarCajaChica()">
+  <div class="cc-popup" (click)="$event.stopPropagation()">
+    <div class="cc-titulo">Caja chica</div>
+
+    <div class="cc-caja">
+      <div class="row">
+        <div class="col-6">
+          <label class="cc-label">Tipo Gasto</label>
+          <div class="cc-valor">{{cajaChica.nombreTipoGasto || '—'}}</div>
+        </div>
+        <div class="col-6">
+          <label class="cc-label">Sub Tipo Gasto</label>
+          <div class="cc-valor">{{cajaChica.nombreSubtipoGasto || '—'}}</div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="col-6">
+          <label class="cc-label">Etiqueta</label>
+          <select class="form-control cc-select" name="drdEtiquetaCajaChica" [(ngModel)]="etiquetaCajaChica"
+            [disabled]="cargandoCajaChica || guardandoCajaChica">
+            <option [ngValue]="0">--- Ninguna ---</option>
+            <option *ngFor="let etiqueta of etiquetasCajaChica" [ngValue]="etiqueta.idEtiquetaGasto">
+              {{etiqueta.nombreEtiqueta}}
+            </option>
+          </select>
+        </div>
+        <div class="col-6 cc-ayuda">Asigna una etiqueta para reportes</div>
+      </div>
+    </div>
+
+    <div class="cc-caja">
+      <div class="row mb-0">
+        <div class="col-6"><strong><u>1.-CENTRO DE COSTO</u></strong></div>
+        <div class="col-6 text-center"><strong>{{cajaChica.nombreCentroCosto}}</strong></div>
+      </div>
+    </div>
+
+    <div class="cc-caja">
+      <label class="cc-label">Descripción</label>
+      <div class="cc-valor">{{cajaChica.descripcion || '(Sin descripción)'}}</div>
+    </div>
+
+    <div class="cc-caja">
+      <div class="mb-2"><strong><u>2.- DETALLE DEL PAGO</u></strong></div>
+      <table class="table table-sm mb-0">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Monto</th>
+            <th>Método de pago</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>{{cajaChica.fechaPago | date:'dd/MM/yy':'UTC'}}</td>
+            <td>$ {{cajaChica.monto | number: '1.0-0' | comatopoint}}</td>
+            <td>{{metodoPagoCajaChica}}</td>
+            <td [class.text-danger]="estadoCajaChica == 'Anulado'" [class.text-success]="estadoCajaChica == 'Pagado'">
+              <strong>{{estadoCajaChica}}</strong>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="cc-botones">
+      <button type="button" class="btn btn-primary" (click)="guardarCajaChica()"
+        [disabled]="cargandoCajaChica || guardandoCajaChica || cajaChicaSinCambios || !etiquetaCajaChica">
+        {{guardandoCajaChica ? 'Guardando...' : 'Guardar'}}
+      </button>
+      <button type="button" class="btn btn-light" (click)="cerrarCajaChica()">Cerrar</button>
+    </div>
+  </div>
+</div>
