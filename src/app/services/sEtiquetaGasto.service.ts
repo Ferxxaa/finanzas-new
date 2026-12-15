@@ -5,6 +5,8 @@ import 'rxjs/add/observable/of';
 import 'rxjs/add/observable/forkJoin';
 import 'rxjs/add/operator/mergeMap';
 import 'rxjs/add/operator/shareReplay';
+import 'rxjs/add/operator/map';
+import 'rxjs/add/operator/catch';
 import * as firebase from 'firebase';
 import { EtiquetaGasto } from '../models/nestEtiquetaGasto';
 import { environment } from '../../environments/environment';
@@ -282,8 +284,42 @@ export class etiquetaGastoService {
             this.getEtiquetasRelaciones(),
             this.getMovimientosPorCentroCosto(idCentroCosto),
             this.getCajasChicas(),
-            this.getUsuarios()
-        ).map(([etiquetas, relaciones, movimientos, cajasChicas, usuarios]) => {
+            this.getUsuarios(),
+            this.getMovimientos().catch(() => Observable.of([]))
+        ).map(([etiquetas, relaciones, movimientosVista, cajasChicas, usuarios, movimientosFull]) => {
+
+            const centroDeMovimiento = (m: any): number => (m && m.centroCosto && typeof m.centroCosto === 'object')
+                ? Number(m.centroCosto.idCentroCosto)
+                : Number(m ? (m.centroCosto !== undefined ? m.centroCosto : m.idCentroCosto) : NaN);
+
+            const esTipoIngreso = (tipo: any): boolean => Number(tipo) === 3 || Number(tipo) === 5;
+
+            // Ingresos/contratos completos: TODOS sus estados de pago (cobrados + pendientes),
+            // no solo lo que trae la cuenta corriente (que deja fuera lo ya cobrado).
+            const ingresosCompletos = (movimientosFull || [])
+                .filter((m: any) => m && esTipoIngreso(m.tipo) &&
+                    (idCentroCosto === undefined || idCentroCosto === null || centroDeMovimiento(m) === Number(idCentroCosto)))
+                .map((m: any) => ({
+                    ...m,
+                    estadoPago: m.estadoPago || m.estadosPago || m.estadoPagos || []
+                }))
+                .filter((m: any) => (m.estadoPago || []).length);
+
+            const idsIngresosCompletos = {};
+            ingresosCompletos.forEach((m: any) => { idsIngresosCompletos[Number(m.idMovimiento)] = true; });
+
+            // Se quitan las filas parciales de esos ingresos para no contarlos dos veces.
+            const movimientos = (movimientosVista || [])
+                .filter((m: any) => !(esTipoIngreso(m.tipo) && idsIngresosCompletos[Number(m.idMovimiento)]))
+                .concat(ingresosCompletos);
+
+            // DEBUG temporal (borrar cuando cuadre)
+            console.log('[Etiquetas] ingresos completos centro', idCentroCosto, ingresosCompletos.map((m: any) => ({
+                idMovimiento: m.idMovimiento,
+                descripcion: m.descripcion,
+                etiqueta: m.etiquetaGasto || relaciones[Number(m.idMovimiento)] || null,
+                estadosPago: (m.estadoPago || []).map((p: any) => ({ estado: p.estado, monto: p.monto }))
+            })));
 
             const usuariosMap = {};
             (usuarios || []).forEach((u: any) => {
@@ -299,6 +335,10 @@ export class etiquetaGastoService {
             const montosPorEstado = (registro: any): { pendiente: number, pagado: number } => {
                 const pagos = registro && registro.estadoPago ? registro.estadoPago : [];
                 return (pagos || []).reduce((acc, pago) => {
+                    if (!pago || Number(pago.estado) === 5) {
+                        // Anulado: no suma
+                        return acc;
+                    }
                     if (Number(pago.estado) === 4) {
                         acc.pagado += Number(pago.monto || 0);
                     } else {
@@ -502,25 +542,82 @@ export class etiquetaGastoService {
                 })));
             }, []);
 
-            const nombreCentroCosto = base.length ? base[0].centroCosto.nombreCentroCosto : null;
+            const normalizar = (v: any): string => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
+            const primerNumero = (...valores: any[]): number => {
+                for (let i = 0; i < valores.length; i++) {
+                    const n = Number(valores[i]);
+                    if (valores[i] !== null && valores[i] !== undefined && valores[i] !== '' && !isNaN(n)) {
+                        return n;
+                    }
+                }
+                return 0;
+            };
 
-            const contratos = (nombreCentroCosto ? (ccConfirmados || []).concat(ccPendientes || []) : [])
-                .filter((fila: any) => (Number(fila.tipoOC) === 5 || Number(fila.tipoOC) === 3) && fila.nombreCentroCosto === nombreCentroCosto)
+            const nombreCentroCosto = base.length ? normalizar(base[0].centroCosto.nombreCentroCosto) : null;
+
+            const esDelCentro = (fila: any): boolean => {
+                const idFila = fila.idCentroCosto !== undefined && fila.idCentroCosto !== null
+                    ? fila.idCentroCosto
+                    : (fila.centroCosto && typeof fila.centroCosto === 'object' ? fila.centroCosto.idCentroCosto : undefined);
+                if (idFila !== undefined && idFila !== null && idFila !== '') {
+                    return Number(idFila) === Number(idCentroCosto);
+                }
+                const nombreFila = fila.nombreCentroCosto || (fila.subCentro && fila.subCentro.nombre);
+                return !!nombreCentroCosto && normalizar(nombreFila) === nombreCentroCosto;
+            };
+
+            // Ingresos / contratos: tipoOC 3 o 5, o cualquier abono (ingresoEgreso 2), pendiente o ya cobrado.
+            const esIngreso = (fila: any): boolean =>
+                Number(fila.tipoOC) === 5 || Number(fila.tipoOC) === 3 || Number(fila.ingresoEgreso) === 2;
+
+            const contratos = (ccConfirmados || []).concat(ccPendientes || [])
+                .filter((fila: any) => fila && esIngreso(fila) && esDelCentro(fila))
                 .map((fila: any) => ({
                     idMovimiento: fila.idMovimiento,
+                    etiquetaGasto: fila.etiquetaGasto || null,
                     centroCosto: {
                         idCentroCosto: idCentroCosto,
                         nombreCentroCosto: fila.nombreCentroCosto
                     },
-                    tipo: fila.tipoOC,
+                    tipo: Number(fila.tipoOC) === 5 ? 5 : 3,
                     tipoGasto: { nombreTipoGasto: fila.nombreTipoGasto },
-                    subTipoGasto: { nombreSubTipoGasto: fila.nombreSubTipoGasto },
+                    subTipoGasto: { nombreSubTipoGasto: fila.nombreSubTipoGasto || fila.nombreSubtipoGasto },
                     descripcion: fila.descripcion,
-                    fechaCreacion: fila.fechaPago,
-                    estadoPago: [{ estado: fila.estado, monto: fila.monto }]
+                    fechaCreacion: fila.fechaPago || fila.fecha,
+                    estadoPago: [{
+                        estado: fila.estado !== undefined && fila.estado !== null ? fila.estado : fila.estadoPago,
+                        // En cuenta corriente el monto puede venir como "costo"
+                        monto: Math.abs(primerNumero(fila.monto, fila.costo, fila.montoPago))
+                    }]
                 }));
 
-            return base.concat(contratos);
+            // Evita contar dos veces el mismo estado de pago si viene en base y en cuenta corriente.
+            const claveMov = (m: any): string => [
+                m.idMovimiento,
+                m.fechaCreacion ? String(m.fechaCreacion).substring(0, 10) : '',
+                m.estadoPago && m.estadoPago[0] ? Math.round(Number(m.estadoPago[0].monto || 0)) : 0
+            ].join('|');
+            const vistos = {};
+            base.forEach((m: any) => { vistos[claveMov(m)] = true; });
+            const contratosNuevos = contratos.filter((m: any) => {
+                const k = claveMov(m);
+                if (vistos[k]) {
+                    return false;
+                }
+                vistos[k] = true;
+                return true;
+            });
+
+            // DEBUG temporal: ingresos encontrados para este centro (borrar cuando cuadre)
+            console.log('[Etiquetas] ingresos centro', idCentroCosto, contratosNuevos.map((m: any) => ({
+                idMovimiento: m.idMovimiento,
+                descripcion: m.descripcion,
+                fecha: m.fechaCreacion,
+                monto: m.estadoPago[0].monto,
+                estado: m.estadoPago[0].estado
+            })));
+
+            return base.concat(contratosNuevos);
         });
     }
 

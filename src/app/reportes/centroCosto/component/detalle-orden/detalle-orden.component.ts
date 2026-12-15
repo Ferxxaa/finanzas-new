@@ -1,6 +1,5 @@
-import { Component, Input, OnInit, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, Input, OnInit } from '@angular/core';
 import { Observable } from 'rxjs';
-import { sGastos } from '../../../../services/sGastos.service';
 import { sOrdenComra } from '../../../../services/sOrdenComra.service';
 import { ReporteDetalleTipoGastoEntity } from '../../../../models/reporteCentroCosto';
 import { ReporteCentroCostoService } from '../../../../services/Nest/reporteCentroCostoConsolidado.service';
@@ -19,9 +18,6 @@ import 'rxjs/add/operator/shareReplay';
 })
 export class DetalleOrdenComponent implements OnInit {
 
-  // @Input() ordenesCentroCosto: mOrdenCompra[];
-  // @Input() totalOC: number;
-
   @Input() idCentroCosto: number;
   @Input() totalOC: number;
   @Input() ingresos: number;
@@ -37,7 +33,6 @@ export class DetalleOrdenComponent implements OnInit {
   etiquetaDetalle$: Observable<any[]>;
 
   constructor(
-    // private TiposGastos: sGastos,
     private OrdenCompra: sOrdenComra,
     private etiquetaGastoService: etiquetaGastoService,
     private ReporteCentroCostoService: ReporteCentroCostoService
@@ -47,9 +42,6 @@ export class DetalleOrdenComponent implements OnInit {
   }
 
   ngOnInit() {
-    // console.log("ordenesCentroCosto:", this.ordenesCentroCosto);
-    // this.tiposGasto$.subscribe(res => console.log(res))
-    // console.log(this.idCentroCosto);
     if (!this.idCentroCosto) {
       this.tiposGasto$ = Observable.of([]);
       return;
@@ -76,6 +68,10 @@ export class DetalleOrdenComponent implements OnInit {
       const totals: any = {};
 
       (filas || []).forEach((fila) => {
+        if (!fila) {
+          return;
+        }
+
         const key = fila.nombreEtiqueta;
         if (!totals[key]) {
           totals[key] = {
@@ -89,15 +85,14 @@ export class DetalleOrdenComponent implements OnInit {
           };
         }
 
-        const esIngreso = Number(fila.tipo) === 3 || Number(fila.tipo) === 5;
-
-        if (esIngreso) {
-          totals[key].ingresos += Number(fila.total || 0);
+        if (this.esIngreso(fila)) {
+          // Se suman TODOS los estados de pago del ingreso (pagados + pendientes), no solo el último.
+          totals[key].ingresos += this.montoIngreso(fila);
         } else {
-          totals[key].pendiente += Number(fila.pendiente || 0);
-          totals[key].pagado += Number(fila.pagado || 0);
-          totals[key].total += Number(fila.total || 0);
-          totals[key].gastos += Number(fila.total || 0);
+          totals[key].pendiente += this.num(fila.pendiente);
+          totals[key].pagado += this.num(fila.pagado);
+          totals[key].total += this.num(fila.total);
+          totals[key].gastos += this.num(fila.total);
         }
       });
 
@@ -114,8 +109,28 @@ export class DetalleOrdenComponent implements OnInit {
     });
   }
 
+  private esIngreso(fila: any): boolean {
+    const tipo = Number(fila.tipo);
+    return tipo === 3 || tipo === 5;
+  }
+
+  /**
+   * Monto de un ingreso: si el backend separa pagado/pendiente y `total` trae solo una parte
+   * (ej. solo el último estado de pago), se usa pendiente + pagado.
+   */
+  private montoIngreso(fila: any): number {
+    const total = this.num(fila.total);
+    const suma = this.num(fila.pendiente) + this.num(fila.pagado);
+    return Math.max(total, suma);
+  }
+
+  private num(value: any): number {
+    const n = Number(value);
+    return isNaN(n) ? 0 : n;
+  }
+
   getTotalEtiquetas(etiquetas: any[] = []): number {
-    return (etiquetas || []).reduce((acc, item) => acc + Number(item.total || 0), 0);
+    return (etiquetas || []).reduce((acc, item) => acc + this.num(item.total), 0);
   }
 
   toggleEtiqueta(etiqueta: any) {
@@ -132,33 +147,17 @@ export class DetalleOrdenComponent implements OnInit {
 
     const resumen = {};
 
-    (filas || []).filter((fila) => fila && fila.nombreEtiqueta === etiqueta.nombreEtiqueta && Number(fila.tipo) !== 3 && Number(fila.tipo) !== 5).forEach((fila) => {
+    (filas || []).filter((fila) => fila && fila.nombreEtiqueta === etiqueta.nombreEtiqueta && !this.esIngreso(fila)).forEach((fila) => {
       const key = fila.nombreTipoGasto || fila.tipoLabel || 'Otro';
       if (!resumen[key]) {
         resumen[key] = { label: key, total: 0 };
       }
-      resumen[key].total += Number(fila.total || 0);
+      resumen[key].total += this.num(fila.total);
     });
 
     return Object.keys(resumen)
       .map((key) => resumen[key])
       .sort((a, b) => b.total - a.total);
   }
-
-  // getTotalTipoGasto(idTipoGasto: any): number {
-  //   let ordenesTipoGasto = this.ordenesCentroCosto.filter(el => el.tipoGasto && el.tipoGasto._id == idTipoGasto._id)
-  //   if (ordenesTipoGasto.length)
-  //     return this.OrdenCompra.retMontoNetoSinConfirmar(ordenesTipoGasto);
-  //   else
-  //     return 0
-  // }
-
-  // getTotalSubTipoGasto(tipoGasto: any, nombreSubTipoGasto: string): number {
-  //   let ordenesSubTipoGasto = this.ordenesCentroCosto.filter(el => el.tipoGasto && el.tipoGasto._id == tipoGasto._id && el.subTipoGasto && el.subTipoGasto == nombreSubTipoGasto);
-  //   if (ordenesSubTipoGasto.length)
-  //     return this.OrdenCompra.retMontoNetoSinConfirmar(ordenesSubTipoGasto);
-  //   else
-  //     return 0
-  // }
 
 }

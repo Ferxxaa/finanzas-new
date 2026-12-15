@@ -1,19 +1,24 @@
 import { Component, Input, OnChanges, OnInit, SimpleChanges } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ReporteCentroCostoService } from '../../../../services/Nest/reporteCentroCostoConsolidado.service';
+import { contratoService } from '../../../../services/Nest/contratoService.service';
+import { Contrato } from '../../../../models/nestContrato';
 import 'rxjs/add/observable/of';
+import 'rxjs/add/observable/forkJoin';
+import 'rxjs/add/operator/map';
+import 'rxjs/add/operator/catch';
 
 @Component({
   selector: 'app-tabla-reporte-centro-costo',
   templateUrl: './tabla-reporte-centro-costo.component.html',
   styleUrls: ['./tabla-reporte-centro-costo.component.css'],
   providers: [
-    ReporteCentroCostoService
+    ReporteCentroCostoService,
+    contratoService
   ]
 })
 export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
 
-  // data;
   @Input() areaNegocio;
 
   desplegar$: Observable<any>;
@@ -21,9 +26,11 @@ export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
   original;
   private initialized = false;
   private expandedItem: any;
+  private requestId = 0;
 
   constructor(
-    private reporteCentroCostoService: ReporteCentroCostoService
+    private reporteCentroCostoService: ReporteCentroCostoService,
+    private contratoService: contratoService
   ) { }
 
   ngOnInit() {
@@ -31,8 +38,21 @@ export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
     this.loadReport();
   }
 
+  ngOnChanges(cambio: SimpleChanges) {
+    if (this.initialized && cambio.areaNegocio && !cambio.areaNegocio.firstChange) {
+      this.loadReport();
+    }
+  }
+
   private loadReport() {
+    const currentRequest = ++this.requestId;
+    this.expandedItem = null;
+
     this.reporteCentroCostoService.getReporteCentroCostoConsolidado().subscribe(res => {
+      if (currentRequest !== this.requestId) {
+        return;
+      }
+
       const filtered = this.filterByArea(res || []);
 
       if (!filtered.length) {
@@ -40,16 +60,49 @@ export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
         return;
       }
 
-      // Detail data is loaded only when the user expands a center.
-      this.desplegar$ = Observable.of(filtered.map(item => this.getInitialRow(item)));
+      const rows = filtered.map(item => this.getInitialRow(item));
+      // Se muestran altiro con el valor del backend y se corrigen cuando llegan los contratos.
+      this.desplegar$ = Observable.of(rows);
+
+      this.cargarContratosReales(rows).subscribe(rowsCorregidas => {
+        if (currentRequest !== this.requestId) {
+          return;
+        }
+        this.desplegar$ = Observable.of(rowsCorregidas);
+      });
     });
-    // this.desplegar$.subscribe(res => console.log(res))
   }
 
-  ngOnChanges(cambio: SimpleChanges) {
-    if (this.initialized && cambio.areaNegocio && !cambio.areaNegocio.firstChange) {
-      this.loadReport();
-    }
+  /**
+   * Usa el mismo endpoint que el modal de contratos para que ambas pantallas cuadren.
+   * `ingresos` = Total Contratos (igual al total del modal); el template saca
+   * Contratos (/1.19) e IVA a partir de ese valor.
+   */
+  private cargarContratosReales(rows: any[]): Observable<any[]> {
+    const requests = rows.map(row => {
+      if (!row.idCentroCosto) {
+        return Observable.of(row);
+      }
+
+      return this.contratoService.getContratoByIdCentroCosto(row.idCentroCosto)
+        .map((contratos: Contrato[]) => {
+          if (!contratos || !contratos.length) {
+            // Sin contratos en Nest: se deja el valor del backend para no romper centros históricos.
+            return row;
+          }
+
+          // Total Contratos = suma exacta del modal de contratos.
+          const totalContratos = contratos.reduce((total, contrato) => {
+            const monto = Number(contrato.monto);
+            return total + (isNaN(monto) ? 0 : monto);
+          }, 0);
+
+          return { ...row, contratos: totalContratos, ingresos: totalContratos };
+        })
+        .catch(() => Observable.of(row));
+    });
+
+    return Observable.forkJoin(requests);
   }
 
   toggleItem(item: any) {
@@ -74,11 +127,6 @@ export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
     return data.filter(item => item.idAreaNegocio === areaId ||
       (item.areaNegocio && item.areaNegocio.id === areaId));
   }
-
-  // filter() {
-  //   if (this.areaNegocio != '0' && this.original)
-  //     this.desplegar = this.original.filter(el => el.areaNegocio._id == this.areaNegocio);
-  // }
 
   private getFallbackMonto(item: any): number {
     return this.toNumber(item.totalOrden) || this.toNumber(item.sumaEP) || this.toNumber(item.total) || 0;
