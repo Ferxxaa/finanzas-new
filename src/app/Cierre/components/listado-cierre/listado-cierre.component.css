@@ -51,15 +51,35 @@
     background: #eef3f6;
 }
 
+/* Encabezado liviano: no compite con el encabezado gris de la página */
 .header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 12px 14px;
-    border-radius: 4px;
-    color: #fff;
-    background: #555555;
+    padding: 0 0 10px;
+    border-bottom: 1px solid #e2e8ed;
+    color: #243846;
+    background: transparent;
+}
+
+.header-titulo {
+    display: block;
+    color: #243846;
+    font-size: 13.5px;
+    font-weight: 800;
+}
+
+.header-titulo .fa {
+    margin-right: 6px;
+    color: #555555;
+}
+
+.header-sub {
+    display: block;
+    margin-top: 2px;
+    color: #708391;
+    font-size: 11px;
 }
 
 .header-kicker {
@@ -73,9 +93,11 @@
 }
 
 .header-pill {
+    flex-shrink: 0;
     padding: 5px 8px;
     border-radius: 3px;
-    background: rgba(255, 255, 255, 0.12);
+    background: #eef2f5;
+    color: #516575;
     font-size: 10px;
     font-weight: 700;
     text-transform: uppercase;

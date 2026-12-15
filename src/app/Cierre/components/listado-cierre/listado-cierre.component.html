@@ -1,10 +1,10 @@
 <div class="listado-shell">
-  <div class="header center">
+  <div class="header">
     <div>
-      
-      <span class="h4 bold">Seguimiento de Centro de Costos</span>
+      <span class="header-titulo"><span class="fa fa-history"></span> Historial de cierres</span>
+      <span class="header-sub">Por año. Al elegir un centro a la izquierda, se abre el año donde tiene cierres.</span>
     </div>
-    <span class="header-pill">{{getListadoFiltrado().length}} registros</span>
+    <span class="header-pill">{{getListadoFiltrado().length}} {{getListadoFiltrado().length === 1 ? 'año' : 'años'}}</span>
   </div>
 
   <div class="filter-bar" *ngIf="listado && listado.length">
@@ -14,7 +14,7 @@
         id="filtroCentroCerrado"
         type="text"
         [(ngModel)]="filtroCentro"
-        placeholder="Filtrar centros ya cerrados"
+        placeholder="Buscar un centro en el historial"
       >
     </label>
     <button type="button" class="filter-clear" *ngIf="hasFiltroActivo()" (click)="limpiarFiltro()">
@@ -29,7 +29,7 @@
         <button type="button" class="year-toggle" (click)="display(item._id)">
           <div>
             <span class="year-label">{{getPeriodoCierre(item)}}</span>
-            <span class="year-meta">{{getCentroCostoFiltrado(item).length}} centros con cierre registrado</span>
+            <span class="year-meta">{{getCentroCostoFiltrado(item).length}} {{getCentroCostoFiltrado(item).length === 1 ? 'centro cerrado' : 'centros cerrados'}}</span>
           </div>
           <span class="fa" [ngClass]="shouldShowYearDetails(item) ? 'fa-chevron-up' : 'fa-chevron-down'"></span>
         </button>

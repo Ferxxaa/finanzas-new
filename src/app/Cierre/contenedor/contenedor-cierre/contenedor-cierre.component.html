@@ -7,10 +7,18 @@
                     <strong>{{totales.length}}</strong>
                     <span>Centros disponibles</span>
                 </div>
+                <span class="hero-actualizando" *ngIf="actualizando">
+                    <span class="fa fa-spinner fa-spin"></span> Actualizando...
+                </span>
             </div>
             <p>Administra el cierre por centros de costo, fecha de corte y seguimiento historico.</p>
         </div>
         <div class="hero-actions">
+            <button type="button" class="graph-trigger" (click)="recargarTodo()" [disabled]="cargandoTotales || cargandoCierres"
+                title="Volver a cargar totales e histórico">
+                <span class="fa fa-refresh" [class.fa-spin]="cargandoTotales || cargandoCierres"></span>
+                <span>Actualizar</span>
+            </button>
             <button type="button" class="graph-trigger" (click)="mostrarGrafico = true" title="Cierres de Centros de costo">
                 <span class="fa fa-line-chart"></span>
                 <span>Resumen grafico</span>
@@ -19,10 +27,28 @@
     </div>
 
     <div class="widget-body cierre-body">
-        <div class="cierre-grid">
+        <!-- Avisos de error, con opción de reintentar -->
+        <div class="cierre-aviso cierre-aviso-error" *ngIf="errorTotales || errorCierres">
+            <span class="fa fa-exclamation-triangle"></span>
+            <span>
+                {{ errorTotales }} {{ errorCierres }}
+                <ng-container *ngIf="totales">Se muestran los últimos datos cargados.</ng-container>
+            </span>
+            <button type="button" class="cierre-aviso-btn" (click)="recargarTodo()">
+                <span class="fa fa-refresh"></span> Reintentar
+            </button>
+        </div>
+
+        <!-- Primera carga -->
+        <div class="cierre-cargando" *ngIf="cargandoInicial">
+            <span class="fa fa-spinner fa-spin"></span>
+            <strong>Cargando centros de costo y cuenta corriente...</strong>
+            <small>Puede tardar unos segundos: se suman todos los movimientos de la cuenta corriente.</small>
+        </div>
+
+        <div class="cierre-grid" *ngIf="totales">
             <div class="panel panel-primary">
                 <app-cierre-anual
-                    *ngIf="totales"
                     [totales]="totales"
                     [cierres]="cierresHistoricos"
                     (selectCentro)="selectCentro($event)"
@@ -31,7 +57,6 @@
             </div>
             <div class="panel panel-secondary">
                 <app-listado-cierre
-                    *ngIf="totales"
                     [totales]="totales"
                     [cierres]="cierresHistoricos"
                     [centrosSeleccionados]="centrosSeleccionados">

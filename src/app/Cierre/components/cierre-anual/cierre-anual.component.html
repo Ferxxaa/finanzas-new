@@ -1,172 +1,357 @@
-<!-- <section class="widget">
-    <header style="background-color: #555555">
-        <h4 style="color: white;">
-            <strong>Cierre de año</strong>
-        </h4>
-    </header>
-    <div class="widget-body"> -->
-        <div class="cierre-anual-shell">
-          <div class="workflow-strip workflow-strip-4">
-            <div class="workflow-step" [class.is-ready]="tipoCierre && (tipoCierre !== 'etapas' || cantidadEtapas)">
-              <span class="step-index">1</span>
-              <div>
-                <strong>Tipo de cierre</strong>
-                <span>{{tipoCierre === 'etapas' ? getResumenEtapas() : getTipoCierreVisible()}}</span>
-              </div>
-            </div>
-            <div class="workflow-step" [class.is-ready]="!!tipoCierre && (tipoCierre === 'directo' ? !!fechaCorte : !!agno)">
-              <span class="step-index">2</span>
-              <div>
-                <strong>{{tipoCierre === 'etapas' ? 'Periodo de cierre' : 'Fecha de cierre'}}</strong>
-                <span>{{tipoCierre ? (tipoCierre === 'etapas' ? getPeriodoVisible() : getFechaCorteVisible()) : 'Pendiente'}}</span>
-              </div>
-            </div>
-            <div class="workflow-step" [class.is-ready]="cerrar.length">
-              <span class="step-index">3</span>
-              <div>
-                <strong>Centro de costo</strong>
-                <span>{{getResumenSeleccion()}}</span>
-              </div>
-            </div>
-            <div class="workflow-step" [class.is-ready]="tipoCierre && (tipoCierre !== 'etapas' || !!cantidadEtapas)">
-              <span class="step-index">4</span>
-              <div>
-                <strong>{{tipoCierre === 'etapas' ? 'Etapas' : 'Estado'}}</strong>
-                <span>{{tipoCierre === 'etapas' ? getResumenEtapas() : (tipoCierre ? 'Listo para ejecutar' : 'Pendiente')}}</span>
-              </div>
-            </div>
+<div class="cierre-anual-shell">
+
+  <!-- Pasos: qué falta, en orden -->
+  <ol class="pasos">
+    <li [class.hecho]="cerrar.length" class="paso-clic" (click)="cerrar.length && cambiarCentro()" [title]="cerrar.length ? 'Cambiar centro de costo' : ''">
+      <span class="paso-num"><span class="fa fa-check" *ngIf="cerrar.length"></span><ng-container *ngIf="!cerrar.length">1</ng-container></span>
+      <div><strong>Centro de costo</strong><small>{{cerrar.length ? cerrar[0] : 'Elige uno'}}</small></div>
+    </li>
+    <li [class.hecho]="periodoListo()">
+      <span class="paso-num"><span class="fa fa-check" *ngIf="periodoListo()"></span><ng-container *ngIf="!periodoListo()">2</ng-container></span>
+      <div><strong>Período</strong><small>{{getTextoPeriodoCorto()}}</small></div>
+    </li>
+    <li [class.hecho]="puedeConcluir()">
+      <span class="paso-num">3</span>
+      <div><strong>Revisar y cerrar</strong><small>{{puedeConcluir() ? 'Listo para revisar' : 'Pendiente'}}</small></div>
+    </li>
+  </ol>
+
+  <!-- ===== PASO 1: centro de costo ===== -->
+  <!-- Paso 1 comprimido: ya hay un centro elegido -->
+  <section class="paso-card paso-comprimido" *ngIf="!mostrarListaCentros()">
+    <span class="paso-num paso-num-sm paso-num-ok"><span class="fa fa-check"></span></span>
+    <span class="centro-fila-color" [style.background-color]="centroSeleccionado?.fondo"></span>
+    <div class="comprimido-texto">
+      <small>Centro de costo</small>
+      <strong>{{cerrar[0]}}</strong>
+    </div>
+    <span class="comprimido-meta">
+      {{filtraCierresCentroCosto(cerrar[0]) | number:'1.0-1'}}% cerrado
+      <ng-container *ngIf="agnoUltimoCierrePorCentro[cerrar[0]]"> · último cierre {{agnoUltimoCierrePorCentro[cerrar[0]]}}</ng-container>
+    </span>
+    <button type="button" class="toolbar-button" (click)="cambiarCentro()">
+      <span class="fa fa-pencil"></span> Cambiar
+    </button>
+  </section>
+
+  <section class="paso-card" *ngIf="mostrarListaCentros()">
+    <div class="paso-head">
+      <h4><span class="paso-num paso-num-sm">1</span>¿Qué centro de costo vas a cerrar?</h4>
+      <span class="chip-counter">{{centrosCostoItems ? centrosCostoItems.length : 0}} activos</span>
+    </div>
+    <p class="paso-ayuda">El % es lo ya cerrado del total del centro; al lado, el año del último cierre.</p>
+
+    <!-- Barra: búsqueda + orden + vista -->
+    <div class="centros-toolbar">
+      <label class="centros-buscar">
+        <span class="fa fa-search"></span>
+        <input type="text" [(ngModel)]="filtroCentroTexto" placeholder="Buscar centro de costo..." autocomplete="off">
+        <button type="button" class="centros-buscar-limpiar" *ngIf="filtroCentroTexto" (click)="filtroCentroTexto = ''" title="Limpiar búsqueda">
+          <span class="fa fa-times"></span>
+        </button>
+      </label>
+      <select class="centros-orden" [(ngModel)]="ordenCentros" title="Ordenar">
+        <option value="nombre">Nombre A-Z</option>
+        <option value="porcentaje-desc">% cerrado (mayor)</option>
+        <option value="porcentaje-asc">% cerrado (menor)</option>
+      </select>
+      <div class="centros-vista" role="group" aria-label="Forma de ver">
+        <button type="button" [class.activo]="vistaCentros === 'lista'" (click)="cambiarVistaCentros('lista')" title="Lista compacta">
+          <span class="fa fa-list"></span>
+        </button>
+        <button type="button" [class.activo]="vistaCentros === 'tarjetas'" (click)="cambiarVistaCentros('tarjetas')" title="Tarjetas">
+          <span class="fa fa-th-large"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Filtros por estado -->
+    <div class="centros-filtros">
+      <button type="button" [class.activo]="filtroEstadoCentro === 'todos'" (click)="filtroEstadoCentro = 'todos'">
+        Todos <b>{{contarCentros('todos')}}</b>
+      </button>
+      <button type="button" [class.activo]="filtroEstadoCentro === 'sin'" (click)="filtroEstadoCentro = 'sin'">
+        Sin cierre <b>{{contarCentros('sin')}}</b>
+      </button>
+      <button type="button" [class.activo]="filtroEstadoCentro === 'parcial'" (click)="filtroEstadoCentro = 'parcial'">
+        Cierre parcial <b>{{contarCentros('parcial')}}</b>
+      </button>
+      <button type="button" [class.activo]="filtroEstadoCentro === 'completo'" (click)="filtroEstadoCentro = 'completo'">
+        100% <b>{{contarCentros('completo')}}</b>
+      </button>
+    </div>
+
+    <div class="centros-vacio" *ngIf="!centrosFiltrados.length">
+      <span class="fa fa-filter"></span> Ningún centro coincide.
+      <button type="button" class="toolbar-button" (click)="limpiarFiltrosCentros()">Limpiar filtros</button>
+    </div>
+
+    <!-- Vista lista (compacta) -->
+    <div class="centros-lista" *ngIf="vistaCentros === 'lista' && centrosFiltrados.length">
+      <button type="button" *ngFor="let centro of centrosFiltrados; trackBy: trackByCentro" (click)="activate(centro)"
+              class="centro-fila" [class.isActive]="isActive(centro)"
+              [title]="getTextoPorcentajeCentro(centro.nombre)">
+        <span class="centro-fila-radio"><span class="fa" [ngClass]="isActive(centro) ? 'fa-dot-circle-o' : 'fa-circle-o'"></span></span>
+        <span class="centro-fila-color" [style.background-color]="centro.fondo"></span>
+        <span class="centro-fila-nombre">{{centro.nombre}}</span>
+        <span class="centro-fila-barra">
+          <span [style.width.%]="filtraCierresCentroCosto(centro.nombre)" [style.background-color]="centro.fondo"></span>
+        </span>
+        <span class="centro-fila-pct" [class.centro-fila-pct-cero]="!filtraCierresCentroCosto(centro.nombre)">
+          {{filtraCierresCentroCosto(centro.nombre) | number:'1.0-1'}}%
+        </span>
+        <span class="centro-fila-agno">{{agnoUltimoCierrePorCentro[centro.nombre] || '—'}}</span>
+      </button>
+    </div>
+
+    <!-- Vista tarjetas -->
+    <div class="centros-grid centros-grid-scroll" *ngIf="vistaCentros === 'tarjetas' && centrosFiltrados.length">
+      <button type="button" *ngFor="let centro of centrosFiltrados; trackBy: trackByCentro" (click)="activate(centro)" class="centro-item" [ngClass]="{'isActive': isActive(centro)}" [ngStyle]="getCentroCardStyle(centro)">
+        <div class="centro-item-top">
+          <div class="centro-title-wrap">
+            <span class="fa fa-file-text-o centro-icon" [ngStyle]="getCentroIconStyle(centro)"></span>
+            <span class="centro-title" [ngStyle]="getCentroTextStyle(centro)">{{centro.nombre}}</span>
           </div>
-
-          <div class="field-card mode-card">
-            <label class="field-label field-label-step"><span class="field-step-index">1</span>Tipo de Cierre</label>
-            <div class="mode-grid">
-              <button type="button" *ngFor="let tipo of tiposCierre" class="mode-option" [class.is-selected]="tipoCierre === tipo.value" (click)="setTipoCierre(tipo.value)">
-                <strong>{{tipo.label}}</strong>
-                <span>{{tipo.description}}</span>
-              </button>
-            </div>
-
-            <div class="stage-config" *ngIf="tipoCierre === 'etapas'">
-              <div class="filters-grid">
-                <div class="field-card">
-                  <label class="field-label field-label-step"><span class="field-step-index">2</span>Año inicial del grupo</label>
-                  <select class="field-select" [value]="agno || ''" (change)="agno = $event.target.value ? +$event.target.value : null">
-                    <option value="" disabled>Selecciona un año</option>
-                    <option *ngFor="let item of agnosDisponibles" [value]="item">{{item}}</option>
-                  </select>
-                  <small class="field-help">Ese año sera la base del grupo; el termino de la ultima etapa definira hasta que año llega el cierre.</small>
-                </div>
-              </div>
-
-              <label class="field-label field-label-small field-label-step"><span class="field-step-index">3</span>Cantidad de etapas</label>
-              <select class="field-select" [value]="cantidadEtapas || ''" (change)="setCantidadEtapas($event.target.value ? +$event.target.value : null)">
-                <option value="" disabled>Selecciona cuantas etapas quieres</option>
-                <option *ngFor="let etapa of cantidadEtapasOpciones" [value]="etapa">{{etapa}} etapas</option>
-              </select>
-              <small class="field-help">Define en cuantas etapas quieres organizar este cierre.</small>
-
-              <div class="stage-timeline" *ngIf="etapasCierre && etapasCierre.length">
-                <div class="stage-row" *ngFor="let etapa of etapasCierre; let i = index">
-                  <div class="stage-badge">Etapa {{etapa.numero}}</div>
-                  <div class="stage-date-group">
-                    <label>Inicio</label>
-                    <input type="date" class="field-select stage-input" [value]="etapa.fechaInicio || ''" [readonly]="i !== 0" (change)="onFechaInicioEtapaChange(i, $event.target.value)">
-                  </div>
-                  <div class="stage-date-group">
-                    <label>Termino</label>
-                    <input type="date" class="field-select stage-input" [value]="etapa.fechaFin || ''" [min]="etapa.fechaInicio || ''" (change)="onFechaFinEtapaChange(i, $event.target.value)">
-                  </div>
-                </div>
-              </div>
-              <small class="field-help" *ngIf="etapasCierre && etapasCierre.length">La fecha inicial de la primera etapa se elige manualmente; las siguientes se calculan desde el termino anterior. El cierre agrupa hasta la fecha final de la ultima etapa.</small>
-            </div>
-
-            <div class="stage-config" *ngIf="tipoCierre === 'directo'">
-              <label class="field-label field-label-small field-label-step"><span class="field-step-index">2</span>Fecha del cierre</label>
-              <div class="field-card field-card-date">
-                <input type="date" id="txtfechaCorte" class="field-select" [value]="getFechaCorteInputVisible()" (change)="onFechaCorteChange($event.target.value)" />
-                <small class="field-help">Selecciona en el calendario la fecha con la que quieres ejecutar el cierre directo.</small>
-              </div>
-            </div>
-          </div>
-
-          <div class="centros-card">
-            <div class="centros-card-head">
-              <div>
-                <h4><span class="field-step-index field-step-index-inline">3</span>Centros de Costo</h4>
-                <p>Selecciona un solo centro para ejecutar el cierre. El porcentaje muestra el ultimo cierre registrado.</p>
-              </div>
-              <span class="chip-counter">{{centrosCostoItems ? centrosCostoItems.length : 0}} activos</span>
-            </div>
-
-            <div class="selection-toolbar">
-              <button type="button" class="toolbar-button" (click)="limpiarSeleccion()" [disabled]="!cerrar.length">Limpiar seleccion</button>
-              <span class="selection-status">{{getResumenSeleccion()}}</span>
-            </div>
-
-            <div class="centros-grid">
-              <button type="button" *ngFor="let centro of centrosCostoItems" (click)="activate(centro)" class="centro-item" [ngClass]="{'isActive': isActive(centro)}" [ngStyle]="getCentroCardStyle(centro)">
-                <div class="centro-item-top">
-                  <div class="centro-title-wrap">
-                    <span class="fa fa-file-text-o centro-icon" [ngStyle]="getCentroIconStyle(centro)"></span>
-                    <span class="centro-title" [ngStyle]="getCentroTextStyle(centro)">{{centro.nombre}}</span>
-                  </div>
-                  <span class="centro-percent" [ngStyle]="getCentroTextStyle(centro)">
-                    {{filtraCierresCentroCosto(centro.nombre) | number:'1.2-2'}}%
-                    <small *ngIf="agnoUltimoCierrePorCentro[centro.nombre]" class="centro-percent-year">{{agnoUltimoCierrePorCentro[centro.nombre]}}</small>
-                  </span>
-                </div>
-                <div class="centro-meta">
-                  <span [ngStyle]="getCentroMetaStyle(centro)">{{getTextoPorcentajeCentro(centro.nombre)}}</span>
-                  <div class="centro-progress" [ngStyle]="getCentroProgressTrackStyle(centro)">
-                    <span [style.width.%]="filtraCierresCentroCosto(centro.nombre)" [ngStyle]="getCentroProgressStyle(centro)"></span>
-                  </div>
-                </div>
-              </button>
-            </div>
-          </div>
-
-          <div class="summary-card">
-            <div>
-              <span class="summary-label">Resumen listo para ejecutar</span>
-              <strong>{{getTextoAccionPrincipal()}}</strong>
-              <p>
-                Periodo: <b>{{getPeriodoVisible()}}</b>
-                <span class="summary-separator">|</span>
-                {{tipoCierre === 'etapas' ? 'Etapas' : 'Fecha'}}: <b>{{tipoCierre === 'etapas' ? getResumenEtapas() : (tipoCierre ? getFechaCorteVisible() : '--')}}</b>
-                <span class="summary-separator">|</span>
-                Centro: <b>{{cerrar.length ? cerrar[0] : '--'}}</b>
-                <span class="summary-separator">|</span>
-                Tipo: <b>{{getTipoCierreVisible()}}</b>
-                <span class="summary-separator" *ngIf="tipoCierre === 'etapas'">|</span>
-                <span *ngIf="tipoCierre === 'etapas'">Etapas: <b>{{getResumenEtapas()}}</b></span>
-              </p>
-            </div>
-          </div>
-
-          <div class="Action mt15">
-            <button type="button" class="primary-action" (click)="concluir()" [disabled]="!puedeConcluir()">{{getTextoAccionPrincipal()}}</button>
-            <button type="button" class="secondary-action" (click)="limpiar()">Reiniciar formulario</button>
-          </div>
-
+          <span class="centro-percent" [ngStyle]="getCentroTextStyle(centro)">
+            {{filtraCierresCentroCosto(centro.nombre) | number:'1.2-2'}}%
+            <small *ngIf="agnoUltimoCierrePorCentro[centro.nombre]" class="centro-percent-year">{{agnoUltimoCierrePorCentro[centro.nombre]}}</small>
+          </span>
         </div>
-        <!-- <table class="table table-bordered table-striped table-hover no-footer principal mt30">
+        <div class="centro-meta">
+          <span [ngStyle]="getCentroMetaStyle(centro)">{{getTextoPorcentajeCentro(centro.nombre)}}</span>
+          <div class="centro-progress" [ngStyle]="getCentroProgressTrackStyle(centro)">
+            <span [style.width.%]="filtraCierresCentroCosto(centro.nombre)" [ngStyle]="getCentroProgressStyle(centro)"></span>
+          </div>
+        </div>
+      </button>
+    </div>
+
+    <!-- Cambiando de centro: se puede volver al que estaba -->
+    <div class="seleccion-actual" *ngIf="cerrar.length">
+      <span class="fa fa-check-circle"></span>
+      <span>Elegido: <b>{{cerrar[0]}}</b>. Elige otro o mantén este.</span>
+      <button type="button" class="toolbar-button" (click)="mantenerCentro()">Mantener</button>
+    </div>
+  </section>
+
+  <!-- ===== PASO 2: período ===== -->
+  <section class="paso-card" [class.paso-atenuado]="!cerrar.length">
+    <div class="paso-head">
+      <h4><span class="paso-num paso-num-sm">2</span>¿Hasta cuándo cierras?</h4>
+    </div>
+
+    <div class="tipo-toggle" role="group" aria-label="Tipo de cierre">
+      <button type="button" *ngFor="let tipo of tiposCierre" [class.activo]="tipoCierre === tipo.value" (click)="setTipoCierre(tipo.value)">
+        <strong>{{tipo.label}}</strong>
+        <span>{{tipo.value === 'directo' ? 'Una fecha de corte' : 'Un período dividido en etapas'}}</span>
+      </button>
+    </div>
+
+    <!-- Directo -->
+    <div class="periodo-config" *ngIf="tipoCierre === 'directo'">
+      <label class="field-label">Fecha de corte</label>
+      <input type="date" id="txtfechaCorte" class="field-select periodo-fecha" [value]="getFechaCorteInputVisible()" (change)="onFechaCorteChange($event.target.value)" />
+      <small class="field-help">Se cierran los pagos <b>pagados</b> hasta este día (incluido), {{getTextoInicioDirecto()}}.</small>
+    </div>
+
+    <!-- Por etapas -->
+    <div class="periodo-config" *ngIf="tipoCierre === 'etapas'">
+      <div class="periodo-fila">
+        <div>
+          <label class="field-label">Año base</label>
+          <select class="field-select" [value]="agno || ''" (change)="agno = $event.target.value ? +$event.target.value : null">
+            <option value="" disabled>Selecciona un año</option>
+            <option *ngFor="let item of agnosDisponibles" [value]="item">{{item}}</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label">Cantidad de etapas</label>
+          <select class="field-select" [value]="cantidadEtapas || ''" (change)="setCantidadEtapas($event.target.value ? +$event.target.value : null)">
+            <option value="" disabled>Selecciona</option>
+            <option *ngFor="let etapa of cantidadEtapasOpciones" [value]="etapa">{{etapa}} etapas</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="stage-timeline" *ngIf="etapasCierre && etapasCierre.length">
+        <div class="stage-row" *ngFor="let etapa of etapasCierre; let i = index">
+          <div class="stage-badge">Etapa {{etapa.numero}}</div>
+          <div class="stage-date-group">
+            <label>Inicio</label>
+            <input type="date" class="field-select stage-input" [value]="etapa.fechaInicio || ''" [readonly]="i !== 0" (change)="onFechaInicioEtapaChange(i, $event.target.value)">
+          </div>
+          <div class="stage-date-group">
+            <label>Término</label>
+            <input type="date" class="field-select stage-input" [value]="etapa.fechaFin || ''" [min]="etapa.fechaInicio || ''" (change)="onFechaFinEtapaChange(i, $event.target.value)">
+          </div>
+        </div>
+      </div>
+      <small class="field-help" *ngIf="etapasCierre && etapasCierre.length">
+        Solo eliges el inicio de la etapa 1; cada etapa siguiente parte al día siguiente del término anterior.
+        Se cierran los pagos <b>pagados</b> entre el inicio de la etapa 1 y el término de la última.
+      </small>
+    </div>
+
+    <div class="periodo-vacio" *ngIf="!tipoCierre">Elige si el cierre es directo (una fecha) o por etapas.</div>
+  </section>
+
+  <!-- ===== PASO 3: revisar y cerrar ===== -->
+  <section class="paso-card paso-final">
+    <div class="paso-head">
+      <h4><span class="paso-num paso-num-sm">3</span>Revisar y cerrar</h4>
+    </div>
+
+    <p class="resumen-frase" *ngIf="puedeConcluir()">
+      Vas a cerrar <b>{{cerrar[0]}}</b> con los pagos pagados
+      <ng-container *ngIf="tipoCierre === 'directo'">hasta el <b>{{getFechaCorteVisible()}}</b></ng-container>
+      <ng-container *ngIf="tipoCierre === 'etapas'">del período <b>{{getPeriodoVisible()}}</b> ({{cantidadEtapas}} etapas)</ng-container>.
+      Antes de confirmar verás el detalle.
+    </p>
+    <p class="resumen-falta" *ngIf="!puedeConcluir()">
+      <span class="fa fa-info-circle"></span> {{getTextoAccionPrincipal()}}.
+    </p>
+
+    <div class="Action">
+      <button type="button" class="secondary-action" (click)="limpiar()">Reiniciar</button>
+      <button type="button" class="primary-action" (click)="revisarCierre()" [disabled]="!puedeConcluir()">
+        <span class="fa fa-search"></span> Revisar cierre
+      </button>
+    </div>
+  </section>
+</div>
+
+<!-- ================= VISTA PREVIA DEL CIERRE ================= -->
+<div class="preview-fondo" *ngIf="previewCierre" (click)="cerrarPreview()">
+  <div class="preview-modal" (click)="$event.stopPropagation()">
+    <div class="preview-header">
+      <div>
+        <h4>Revisar cierre · {{cerrar[0]}}</h4>
+        <span>Período {{getPeriodoVisible()}} · {{getTipoCierreVisible()}}
+          · {{previewCierre.fechaInicio ? 'desde ' + formatFechaPreview(previewCierre.fechaInicio) + ' ' : ''}}hasta {{tipoCierre === 'etapas' ? formatFechaPreview(getFechaCorteInputEtapas()) : getFechaCorteVisible()}}</span>
+      </div>
+      <button type="button" class="preview-cerrar" (click)="cerrarPreview()" title="Volver sin cerrar">
+        <span class="fa fa-times"></span>
+      </button>
+    </div>
+
+    <div class="preview-body">
+      <!-- Totales -->
+      <div class="preview-kpis">
+        <div class="preview-kpi kpi-cerrar">
+          <span>Se cierran</span>
+          <strong>$ {{formatMonto(previewCierre.totalACerrar)}}</strong>
+          <small>{{previewCierre.aCerrar.length}} pago(s) en {{previewCierre.ordenesACerrar}} orden(es)</small>
+        </div>
+        <div class="preview-kpi kpi-pendiente" [class.kpi-vacio]="!previewCierre.pendientes.length">
+          <span>{{incluirPendientes ? 'Pendientes incluidos' : 'Quedan pendientes'}}</span>
+          <strong>$ {{formatMonto(previewCierre.totalPendiente)}}</strong>
+          <small>{{previewCierre.pendientes.length}} pago(s) sin pagar {{incluirPendientes ? '(se cierran igual)' : '(para el próximo cierre)'}}</small>
+        </div>
+        <div class="preview-kpi kpi-info">
+          <span>Ya cerrados</span>
+          <strong>{{previewCierre.yaCerrados}}</strong>
+          <small>pago(s) que ya están en un cierre anterior</small>
+        </div>
+      </div>
+
+      <!-- Diagnóstico: aparece cuando no hay nada para cerrar ni pendiente -->
+      <div class="preview-diagnostico" *ngIf="!previewCierre.aCerrar.length && !previewCierre.pendientes.length">
+        <strong><span class="fa fa-stethoscope"></span> ¿Por qué no aparece nada?</strong>
+        <ul>
+          <li>Cuenta corriente de <b>{{cerrar[0]}}</b>: {{previewCierre.diagnostico.confirmados}} pago(s) confirmado(s) y {{previewCierre.diagnostico.pendientes}} pendiente(s).</li>
+          <li *ngIf="!previewCierre.diagnostico.confirmados && !previewCierre.diagnostico.pendientes">
+            Este centro no tiene movimientos en la cuenta corriente actual: sus datos están solo en el sistema antiguo
+            <ng-container *ngIf="agnoUltimoCierrePorCentro[cerrar[0]]">y ya se cerró en {{agnoUltimoCierrePorCentro[cerrar[0]]}}</ng-container>.
+            No hay nada nuevo que cerrar.</li>
+          <li *ngIf="previewCierre.fechaInicio">El período parte el <b>{{formatFechaPreview(previewCierre.fechaInicio)}}</b>: {{previewCierre.diagnostico.antesDelInicio}} pago(s) son anteriores.</li>
+          <li *ngIf="previewCierre.diagnostico.despuesDelCorte">{{previewCierre.diagnostico.despuesDelCorte}} pago(s) son posteriores a la fecha de corte.</li>
+          <li *ngIf="previewCierre.diagnostico.yaCerrados">{{previewCierre.diagnostico.yaCerrados}} pago(s) ya están en un cierre anterior.</li>
+          <li *ngIf="previewCierre.diagnostico.otroTipo">{{previewCierre.diagnostico.otroTipo}} movimiento(s) no son egresos (ingresos, contratos, proyecciones).</li>
+          <li *ngIf="previewCierre.diagnostico.otroCentro">{{previewCierre.diagnostico.otroCentro}} movimiento(s) son de otro centro de costo.</li>
+          <li *ngIf="previewCierre.diagnostico.sinFecha">{{previewCierre.diagnostico.sinFecha}} pago(s) no tienen fecha reconocible.</li>
+        </ul>
+      </div>
+
+      <!-- Avisos -->
+      <div class="preview-aviso" *ngIf="previewCierre.sinFactura">
+        <span class="fa fa-exclamation-triangle"></span>
+        {{previewCierre.sinFactura}} pago(s) a cerrar no tienen factura registrada.
+      </div>
+      <label class="preview-opcion" *ngIf="previewCierre.pendientes.length || incluirPendientes">
+        <input type="checkbox" [checked]="incluirPendientes" (change)="toggleIncluirPendientes($event.target.checked)">
+        Cerrar también los pagos pendientes (no pagados) del período
+      </label>
+
+      <!-- Lo que se cierra -->
+      <h5 class="preview-titulo">Pagos que se cierran</h5>
+      <div class="preview-vacio" *ngIf="!previewCierre.aCerrar.length">
+        <span class="fa fa-info-circle"></span>
+        No hay pagos {{incluirPendientes ? '' : 'pagados '}}en este período para cerrar.
+      </div>
+      <div class="preview-tabla-wrap" *ngIf="previewCierre.aCerrar.length">
+        <table class="preview-tabla">
           <thead>
             <tr>
-              <th>subCentroCosto</th>
-              <th>Folio</th>
+              <th>Fecha</th><th>Doc.</th><th>Proveedor / descripción</th><th>Estado</th><th>Factura</th><th class="num">Monto</th>
             </tr>
           </thead>
           <tbody>
-            <ng-container *ngFor="let item of arrConcluir">
-              <tr *ngFor="let orden of item">
-                <td>{{orden.subCentroCosto}}</td>
-                <td>{{orden.folio}}</td>
-              </tr>
-            </ng-container>
+            <tr *ngFor="let fila of previewCierre.aCerrar">
+              <td>{{formatFechaPreview(fila.fecha)}}</td>
+              <td><span class="preview-tipo">{{fila.tipo}}</span> {{fila.folio}}</td>
+              <td class="preview-texto" [title]="fila.proveedor + ' ' + fila.descripcion">{{fila.proveedor || fila.descripcion || '--'}}</td>
+              <td><span class="preview-estado" [ngClass]="'estado-' + fila.estado">{{fila.estadoTexto}}</span></td>
+              <td>{{fila.factura || '—'}}<span class="fa fa-exclamation-triangle preview-sin-factura" *ngIf="!fila.factura"></span></td>
+              <td class="num">$ {{formatMonto(fila.monto)}}</td>
+            </tr>
           </tbody>
-        </table> -->
-    <!-- </div>
-</section> -->
+          <tfoot>
+            <tr>
+              <td colspan="5">Total a cerrar</td>
+              <td class="num">$ {{formatMonto(previewCierre.totalACerrar)}}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <!-- Pendientes (desplegable) -->
+      <ng-container *ngIf="previewCierre.pendientes.length && !incluirPendientes">
+        <button type="button" class="preview-toggle" (click)="verPendientesPreview = !verPendientesPreview">
+          <span class="fa" [ngClass]="verPendientesPreview ? 'fa-chevron-up' : 'fa-chevron-down'"></span>
+          Ver los {{previewCierre.pendientes.length}} pago(s) pendientes que quedan fuera
+        </button>
+        <div class="preview-tabla-wrap" *ngIf="verPendientesPreview">
+          <table class="preview-tabla preview-tabla-pendientes">
+            <thead>
+              <tr>
+                <th>Fecha</th><th>Doc.</th><th>Proveedor / descripción</th><th>Estado</th><th>Factura</th><th class="num">Monto</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let fila of previewCierre.pendientes">
+                <td>{{formatFechaPreview(fila.fecha)}}</td>
+                <td><span class="preview-tipo">{{fila.tipo}}</span> {{fila.folio}}</td>
+                <td class="preview-texto" [title]="fila.proveedor + ' ' + fila.descripcion">{{fila.proveedor || fila.descripcion || '--'}}</td>
+                <td><span class="preview-estado" [ngClass]="'estado-' + fila.estado">{{fila.estadoTexto}}</span></td>
+                <td>{{fila.factura || '—'}}</td>
+                <td class="num">$ {{formatMonto(fila.monto)}}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </ng-container>
+    </div>
+
+    <div class="preview-footer">
+      <span class="preview-nota">Al confirmar, estos pagos quedan marcados como cerrados y no entran en otro cierre.</span>
+      <div>
+        <button type="button" class="secondary-action" (click)="cerrarPreview()">Volver</button>
+        <button type="button" class="primary-action" (click)="confirmarCierre()" [disabled]="!previewCierre.aCerrar.length || loading">
+          <span class="fa fa-lock"></span> Confirmar cierre
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <app-pop-up-loading *ngIf="loading"></app-pop-up-loading>

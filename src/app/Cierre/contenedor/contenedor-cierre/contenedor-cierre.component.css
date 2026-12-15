@@ -28,18 +28,6 @@
     flex-wrap: wrap;
 }
 
-.hero-eyebrow {
-    display: inline-block;
-    margin-bottom: 4px;
-    padding: 2px 6px;
-    border-radius: 2px;
-    background: rgba(255, 255, 255, 0.12);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-}
-
 .hero-copy h2 {
     margin: 0;
     font-size: 19px;
@@ -105,6 +93,16 @@
     white-space: nowrap;
 }
 
+/* "Actualizando..." junto al título mientras se recarga con datos en pantalla */
+.hero-actualizando {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 11px;
+    font-weight: 600;
+}
+
 .graph-trigger {
     display: inline-flex;
     align-items: center;
@@ -118,6 +116,11 @@
     font-weight: 700;
     cursor: pointer;
     box-shadow: none;
+}
+
+.graph-trigger:disabled {
+    opacity: 0.7;
+    cursor: wait;
 }
 
 .graph-trigger .fa {
@@ -149,6 +152,63 @@
 
 .panel-secondary {
     background: #fcfdfe;
+}
+
+/* Primera carga */
+.cierre-cargando {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 48px 20px;
+    border: 1px solid #d8e1e8;
+    border-radius: 4px;
+    background: #ffffff;
+    color: #4a525a;
+    text-align: center;
+}
+
+.cierre-cargando .fa {
+    font-size: 26px;
+    color: #1a9702;
+}
+
+.cierre-cargando small {
+    color: #8a949e;
+}
+
+/* Avisos */
+.cierre-aviso {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-size: 12.5px;
+}
+
+.cierre-aviso-error {
+    border: 1px solid #f5c6cb;
+    background: #fff5f5;
+    color: #842029;
+}
+
+.cierre-aviso-btn {
+    margin-left: auto;
+    padding: 4px 12px;
+    border: 1px solid currentColor;
+    border-radius: 14px;
+    background: #fff;
+    color: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cierre-aviso-btn:hover {
+    background: rgba(0, 0, 0, 0.05);
 }
 
 @media (max-width: 991px) {

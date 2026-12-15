@@ -2,10 +2,12 @@ import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChange
 import { Observable } from 'rxjs';
 import { forkJoin } from 'rxjs/observable/forkJoin';
 import { of } from 'rxjs/observable/of';
-import { mergeMap, take } from 'rxjs/operators';
+import { catchError, map, mergeMap, take } from 'rxjs/operators';
 import { sOrdenComra } from '../../../services/sOrdenComra.service';
 import { sOrdenPedido } from '../../../services/sOrdenPedido.service';
 import { sCierre } from '../../../services/sCierre.service';
+import { SCuentaCorrienteService } from '../../../services/s-cuenta-corriente.service';
+import { environment } from '../../../../environments/environment';
 
 declare var $: any;
 declare var Swal: any;
@@ -37,7 +39,8 @@ interface EstilosCentro {
   providers: [
     sOrdenComra,
     sOrdenPedido,
-    sCierre
+    sCierre,
+    SCuentaCorrienteService
   ]
 })
 export class CierreAnualComponent implements OnInit, OnChanges {
@@ -67,15 +70,37 @@ export class CierreAnualComponent implements OnInit, OnChanges {
 
   loading = false;
 
+  /** Si es true, también se cierran los pagos del período que aún no están pagados (comportamiento antiguo). */
+  incluirPendientes = false;
+  /** Vista previa del cierre (se arma al apretar "Revisar cierre"); null = cerrada. */
+  previewCierre: any = null;
+  /** Muestra/oculta la lista de pendientes dentro de la vista previa. */
+  verPendientesPreview = false;
+
+  // ---- Lista de centros: búsqueda, filtro, orden y forma de ver ----
+  filtroCentroTexto = '';
+  /** todos | sin = sin cierre registrado | parcial = con cierre bajo 100% | completo = 100% */
+  filtroEstadoCentro: 'todos' | 'sin' | 'parcial' | 'completo' = 'todos';
+  ordenCentros: 'nombre' | 'porcentaje-desc' | 'porcentaje-asc' = 'nombre';
+  /** lista = filas compactas (por defecto) | tarjetas = vista anterior */
+  vistaCentros: 'lista' | 'tarjetas' = this.leerVistaCentros();
+  /** true = se está cambiando el centro (el paso 1 se muestra abierto aunque ya haya uno elegido). */
+  editandoCentro = false;
+  private centrosFiltradosKey: string = null;
+  private centrosFiltradosValor: CentroCostoItem[] = [];
+
   /** Porcentaje y texto por centro, precalculados cuando cambian cierres o totales. */
   private resumenPorCentro: { [key: string]: ResumenCentro } = {};
   /** Estilos por centro + estado activo, para no recalcular colores en cada ciclo. */
   private estilosCache: { [key: string]: EstilosCentro } = {};
+  /** Sube cada vez que se recalculan los porcentajes (invalida la lista filtrada). */
+  private versionResumen = 0;
 
   constructor(
     private OrdenCompra: sOrdenComra,
     private OrdenPedido: sOrdenPedido,
-    private Cierre: sCierre
+    private Cierre: sCierre,
+    private CuentaCorriente: SCuentaCorrienteService
   ) {
     this.agnosDisponibles = this.buildAgnosDisponibles();
     this.resetFormulario();
@@ -114,9 +139,157 @@ export class CierreAnualComponent implements OnInit, OnChanges {
     return resumen ? resumen.texto : 'Sin cierre registrado';
   }
 
+  // ---------------------------------------------------------------------------
+  // Lista de centros (búsqueda / filtro / orden)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Centros que se muestran según búsqueda, filtro y orden.
+   * Se recalcula solo cuando cambia algo (clave), no en cada ciclo de detección de cambios.
+   * El centro seleccionado siempre aparece primero, aunque no calce con el filtro.
+   */
+  get centrosFiltrados(): CentroCostoItem[] {
+    const key = [
+      this.normalizarBusqueda(this.filtroCentroTexto),
+      this.filtroEstadoCentro,
+      this.ordenCentros,
+      this.cerrar.join('|'),
+      this.centrosCostoItems.length,
+      Object.keys(this.resumenPorCentro).length,
+      this.versionResumen
+    ].join('§');
+
+    if (key === this.centrosFiltradosKey) {
+      return this.centrosFiltradosValor;
+    }
+
+    const texto = this.normalizarBusqueda(this.filtroCentroTexto);
+    let lista = this.centrosCostoItems.filter(centro => {
+      if (texto && !this.normalizarBusqueda(centro.nombre).includes(texto)) {
+        return false;
+      }
+      return this.calzaFiltroEstado(centro.nombre, this.filtroEstadoCentro);
+    });
+
+    lista = lista.slice().sort((a, b) => {
+      if (this.ordenCentros === 'nombre') {
+        return a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' });
+      }
+      const diferencia = this.filtraCierresCentroCosto(a.nombre) - this.filtraCierresCentroCosto(b.nombre);
+      return this.ordenCentros === 'porcentaje-asc' ? diferencia : -diferencia;
+    });
+
+    // El seleccionado arriba
+    const seleccionado = this.cerrar.length ? this.centrosCostoItems.find(c => c.nombre === this.cerrar[0]) : null;
+    if (seleccionado) {
+      lista = [seleccionado].concat(lista.filter(c => c.nombre !== seleccionado.nombre));
+    }
+
+    this.centrosFiltradosKey = key;
+    this.centrosFiltradosValor = lista;
+    return lista;
+  }
+
+  /** Cantidad de centros por filtro (para los contadores de los botones). */
+  contarCentros(filtro: 'todos' | 'sin' | 'parcial' | 'completo'): number {
+    return this.centrosCostoItems.filter(c => this.calzaFiltroEstado(c.nombre, filtro)).length;
+  }
+
+  /** Cambia entre lista y tarjetas y lo recuerda para la próxima vez (en este navegador). */
+  cambiarVistaCentros(vista: 'lista' | 'tarjetas') {
+    this.vistaCentros = vista;
+    try { localStorage.setItem('cierreAnual.vistaCentros', vista); } catch (e) { }
+  }
+
+  private leerVistaCentros(): 'lista' | 'tarjetas' {
+    try {
+      return localStorage.getItem('cierreAnual.vistaCentros') === 'tarjetas' ? 'tarjetas' : 'lista';
+    } catch (e) {
+      return 'lista';
+    }
+  }
+
+  /** Paso 2 completo: tipo elegido y fechas listas. */
+  periodoListo(): boolean {
+    if (this.tipoCierre === 'directo') {
+      return !!this.fechaCorte;
+    }
+    if (this.tipoCierre === 'etapas') {
+      return !!this.agno && this.areEtapasConfiguradas();
+    }
+    return false;
+  }
+
+  /** Texto corto del paso 2 para la barra de pasos. */
+  getTextoPeriodoCorto(): string {
+    if (!this.tipoCierre) {
+      return 'Elige directo o por etapas';
+    }
+    if (this.tipoCierre === 'directo') {
+      return this.fechaCorte ? 'Hasta el ' + this.getFechaCorteVisible() : 'Falta la fecha';
+    }
+    return this.periodoListo()
+      ? this.getPeriodoVisible() + ' · ' + this.cantidadEtapas + ' etapas'
+      : 'Faltan fechas de etapas';
+  }
+
+  limpiarFiltrosCentros() {
+    this.filtroCentroTexto = '';
+    this.filtroEstadoCentro = 'todos';
+  }
+
+  hayFiltrosCentros(): boolean {
+    return !!this.filtroCentroTexto || this.filtroEstadoCentro !== 'todos';
+  }
+
+  tieneCierre(nombre: string): boolean {
+    return !!this.agnoUltimoCierrePorCentro[nombre];
+  }
+
+  trackByCentro(index: number, centro: CentroCostoItem) {
+    return centro.nombre;
+  }
+
+  private calzaFiltroEstado(nombre: string, filtro: string): boolean {
+    const porcentaje = this.filtraCierresCentroCosto(nombre);
+    switch (filtro) {
+      case 'sin': return !this.tieneCierre(nombre);
+      case 'parcial': return this.tieneCierre(nombre) && porcentaje < 99.995;
+      case 'completo': return porcentaje >= 99.995;
+      default: return true;
+    }
+  }
+
+  private normalizarBusqueda(texto: string): string {
+    return (texto || '').toString().toLowerCase().trim()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+
   activate(centroCosto: CentroCostoItem) {
     this.cerrar = this.cerrar.includes(centroCosto.nombre) ? [] : [centroCosto.nombre];
+    // Al elegir un centro, el paso 1 se comprime
+    this.editandoCentro = false;
     this.selectCentro.emit(this.cerrar);
+  }
+
+  /** El paso 1 muestra la lista completa si no hay centro elegido o si se pidió cambiarlo. */
+  mostrarListaCentros(): boolean {
+    return !this.cerrar.length || this.editandoCentro;
+  }
+
+  /** "Cambiar": vuelve a abrir la lista sin perder el centro elegido. */
+  cambiarCentro() {
+    this.editandoCentro = true;
+  }
+
+  /** "Mantener": cierra la lista dejando el centro que ya estaba elegido. */
+  mantenerCentro() {
+    this.editandoCentro = false;
+  }
+
+  /** % y texto del centro elegido, para la vista comprimida. */
+  get centroSeleccionado(): CentroCostoItem {
+    return this.cerrar.length ? this.centrosCostoItems.find(c => c.nombre === this.cerrar[0]) || null : null;
   }
 
   isActive(centroCosto: CentroCostoItem): boolean {
@@ -125,6 +298,7 @@ export class CierreAnualComponent implements OnInit, OnChanges {
 
   limpiarSeleccion() {
     this.cerrar = [];
+    this.editandoCentro = false;
     this.selectCentro.emit(this.cerrar);
   }
 
@@ -248,31 +422,31 @@ export class CierreAnualComponent implements OnInit, OnChanges {
       return 'Procesando cierre...';
     }
 
-    if (!this.agno) {
-      return 'Selecciona un año';
-    }
-
     if (!this.cerrar.length) {
-      return 'Selecciona un centro de costo';
+      return 'Elige el centro de costo (paso 1)';
     }
 
     if (!this.tipoCierre) {
-      return 'Selecciona como quieres cerrar';
+      return 'Elige si el cierre es directo o por etapas (paso 2)';
+    }
+
+    if (!this.agno) {
+      return 'Selecciona el año base (paso 2)';
     }
 
     if (this.tipoCierre === 'directo' && !this.fechaCorte) {
-      return 'Selecciona la fecha del cierre';
+      return 'Elige la fecha de corte (paso 2)';
     }
 
     if (this.tipoCierre === 'etapas' && !this.cantidadEtapas) {
-      return 'Indica la cantidad de etapas';
+      return 'Indica la cantidad de etapas (paso 2)';
     }
 
     if (this.tipoCierre === 'etapas' && !this.areEtapasConfiguradas()) {
-      return 'Completa las fechas de las etapas';
+      return 'Completa las fechas de las etapas (paso 2)';
     }
 
-    return 'Concluir cierre';
+    return 'Revisar y concluir cierre';
   }
 
   getResumenSeleccion(): string {
@@ -293,19 +467,38 @@ export class CierreAnualComponent implements OnInit, OnChanges {
   }
 
   getPeriodoVisible(): string {
-    if (!this.agno) {
+    const agnoCierre = this.getAgnoCierre();
+    if (!agnoCierre) {
       return '--';
     }
 
     const fechaCorteOperativa = this.getFechaCorteOperativa();
     if (!fechaCorteOperativa) {
-      return this.agno.toString();
+      return agnoCierre.toString();
     }
 
-    const agnoFinal = new Date(fechaCorteOperativa).getFullYear();
-    return agnoFinal > this.agno
-      ? this.agno + ' - ' + agnoFinal
-      : this.agno.toString();
+    const agnoFinal = this.getAgnoDeFecha(fechaCorteOperativa) || agnoCierre;
+    return agnoFinal > agnoCierre
+      ? agnoCierre + ' - ' + agnoFinal
+      : agnoCierre.toString();
+  }
+
+  /**
+   * Año en que se guarda el cierre (un documento por año).
+   * - Por etapas: el año base elegido en el formulario.
+   * - Directo: el año de la fecha de corte (antes se usaba el año actual, y un cierre al 31/12/2025
+   *   hecho en enero de 2026 quedaba guardado como 2026).
+   */
+  getAgnoCierre(): number {
+    if (this.tipoCierre === 'directo') {
+      return this.getAgnoDeFecha(this.fechaCorte) || this.agno;
+    }
+    return this.agno;
+  }
+
+  private getAgnoDeFecha(fecha: string): number {
+    const soloFecha = this.getDateOnly(fecha);
+    return soloFecha ? Number(soloFecha.split('-')[0]) || null : null;
   }
 
   getTipoCierreVisible(): string {
@@ -338,49 +531,353 @@ export class CierreAnualComponent implements OnInit, OnChanges {
   // Cierre
   // ---------------------------------------------------------------------------
 
-  concluir() {
+  // ---------------------------------------------------------------------------
+  // Vista previa: qué se va a cerrar antes de confirmar
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Botón principal: trae los pagos del centro desde la Cuenta Corriente (backend Nest, la misma fuente
+   * que la pantalla Cuenta Corriente) y abre la vista previa. No cierra nada todavía.
+   * - confirmados = pagos pagados  → se cierran
+   * - pendientes  = pagos sin pagar → quedan para el próximo cierre (salvo "incluir pendientes")
+   */
+  revisarCierre() {
     if (!this.puedeConcluir() || !this.getFechaCorteOperativa()) {
       return;
     }
 
     const centroCosto = this.cerrar[0];
+    const filtro: any = {
+      inicio: null, termino: null, oc: null, proveedor: '', cCosto: centroCosto,
+      factura: null, pago: null, tipoGasto: '', subTipoGasto: '', estado: 0
+    };
+
     this.loading = true;
-
     forkJoin(
-      this.OrdenCompra.getOrdenComprabyCentroCosto(centroCosto),
-      this.OrdenPedido.getOrdenPedidobyCentroCosto(centroCosto)
-    )
-      .pipe(
-        mergeMap(([ordenesCompra, ordenesPedido]: any[]) => {
-          const cierre: any = {
-            _id: null,
-            agno: this.agno,
-            OC: this.filtrarOrdenesEnPeriodo(ordenesCompra),
-            OP: this.filtrarOrdenesEnPeriodo(ordenesPedido),
-            detalleCierre: [this.buildDetalleCierre()]
-          };
+      this.CuentaCorriente.getCuentaCorrienteConfirmadosFilter(filtro).pipe(catchError(() => of(null))),
+      this.CuentaCorriente.getCuentaCorrientePendientesfilter(filtro).pipe(catchError(() => of(null)))
+    ).subscribe(([confirmados, pendientes]: any[]) => {
+      this.loading = false;
+      if (confirmados === null && pendientes === null) {
+        if (typeof Swal !== 'undefined') {
+          Swal.fire('Cierre', 'No fue posible cargar la cuenta corriente del centro de costo. Intenta nuevamente.', 'error');
+        }
+        return;
+      }
+      this.verPendientesPreview = false;
+      this.previewCierre = this.construirPreview(confirmados || [], pendientes || []);
+    }, (error: any) => {
+      console.error(error);
+      this.loading = false;
+      if (typeof Swal !== 'undefined') {
+        Swal.fire('Cierre', 'No fue posible cargar la cuenta corriente del centro de costo. Intenta nuevamente.', 'error');
+      }
+    });
+  }
 
-          const actualizaciones = this.cerrarEP(ordenesCompra, cierre.OC, 1)
-            .concat(this.cerrarEP(ordenesPedido, cierre.OP, 2));
+  /** Compatibilidad: el botón antiguo llamaba a concluir(). Ahora siempre pasa por la vista previa. */
+  concluir() {
+    this.revisarCierre();
+  }
 
-          const actualizar$: Observable<any> = actualizaciones.length
-            ? forkJoin(...actualizaciones)
-            : of(null);
+  cerrarPreview() {
+    this.previewCierre = null;
+  }
 
-          return actualizar$.pipe(mergeMap(() => this.persistirCierre(cierre)));
-        })
-      )
-      .subscribe(() => {
-        this.loading = false;
-        this.showConcluirSuccess();
-        this.reload.emit(null);
-      }, (error: any) => this.handleConcluirError(error));
+  /** Cambia si se incluyen los pendientes y recalcula la vista previa con los mismos datos. */
+  toggleIncluirPendientes(valor: boolean) {
+    this.incluirPendientes = !!valor;
+    if (this.previewCierre) {
+      this.previewCierre = this.construirPreview(this.previewCierre.confirmados, this.previewCierre.pendientesCC);
+    }
+  }
+
+  /**
+   * Clasifica los pagos de la cuenta corriente del centro:
+   * - solo egresos (OC, OP, egresos directos, caja chica); ingresos y contratos no se cierran aquí;
+   * - dentro del período: desde getFechaInicioOperativa() hasta la fecha de corte;
+   * - que no estén ya en un cierre anterior (por idEstadoPago).
+   */
+  private construirPreview(confirmados: any[], pendientesCC: any[]): any {
+    const centro = this.normalizarBusqueda(this.cerrar[0]);
+    const tiposEgreso = this.getTiposEgreso();
+    const cerrados = this.getIdsEstadoPagoCerrados();
+    const fechaInicio = this.getFechaInicioOperativa();
+    const fechaCorte = this.getDateOnly(this.getFechaCorteOperativa());
+
+    const aCerrar: any[] = [];
+    const pendientes: any[] = [];
+    const diagnostico = {
+      confirmados: (confirmados || []).length,
+      pendientes: (pendientesCC || []).length,
+      otroCentro: 0,
+      otroTipo: 0,
+      sinFecha: 0,
+      antesDelInicio: 0,
+      despuesDelCorte: 0,
+      yaCerrados: 0
+    };
+    const movimientos: { [id: string]: boolean } = {};
+
+    const procesar = (filas: any[], pagado: boolean) => {
+      (filas || []).forEach((m: any) => {
+        if (!m) {
+          return;
+        }
+        if (m.nombreCentroCosto && this.normalizarBusqueda(m.nombreCentroCosto) !== centro) {
+          diagnostico.otroCentro++;
+          return;
+        }
+        if (tiposEgreso.length && tiposEgreso.indexOf(Number(m.tipoOC)) < 0) {
+          diagnostico.otroTipo++;
+          return;
+        }
+        const fecha = this.getDateOnly(m.fechaPago);
+        if (!fecha) {
+          diagnostico.sinFecha++;
+          return;
+        }
+        if (fechaCorte && fecha > fechaCorte) {
+          diagnostico.despuesDelCorte++;
+          return;
+        }
+        if (fechaInicio && fecha < fechaInicio) {
+          diagnostico.antesDelInicio++;
+          return;
+        }
+        if (m.idEstadoPago && cerrados[String(m.idEstadoPago)]) {
+          diagnostico.yaCerrados++;
+          return;
+        }
+
+        const tipo = this.getTipoMovimientoTexto(m.tipoOC);
+        const fila = {
+          mov: m,
+          pagado,
+          tipo,
+          folio: m.folio || m.correlativo || '—',
+          proveedor: m.nombreProveedor || '',
+          descripcion: m.descripcion || '',
+          fecha,
+          monto: Math.abs(Number(m.monto) || 0),
+          factura: m.numeroFactura || '',
+          numeroPago: m.numeroPago || '',
+          estado: pagado ? 4 : 2,
+          estadoTexto: pagado ? 'Pagado' : 'Pendiente'
+        };
+
+        if (pagado || this.incluirPendientes) {
+          aCerrar.push(fila);
+          movimientos[String(m.idMovimiento)] = true;
+        } else {
+          pendientes.push(fila);
+        }
+      });
+    };
+
+    procesar(confirmados, true);
+    procesar(pendientesCC, false);
+
+    const porFecha = (a: any, b: any) => (a.fecha || '').localeCompare(b.fecha || '');
+    aCerrar.sort(porFecha);
+    pendientes.sort(porFecha);
+    const sumar = (filas: any[]) => Math.ceil(filas.reduce((acc, f) => acc + f.monto, 0));
+
+    return {
+      confirmados,
+      pendientesCC,
+      aCerrar,
+      pendientes,
+      anulados: 0,
+      yaCerrados: diagnostico.yaCerrados,
+      fechaInicio,
+      ordenesACerrar: Object.keys(movimientos).length,
+      totalACerrar: sumar(aCerrar),
+      totalPendiente: sumar(pendientes),
+      sinFactura: aCerrar.filter(f => !f.factura).length,
+      diagnostico
+    };
+  }
+
+  /**
+   * Desde cuándo cuenta el cierre:
+   * - por etapas: inicio de la etapa 1;
+   * - directo: el día siguiente al último cierre de este centro (si nunca se cerró, desde el principio).
+   *   Así no se vuelven a tomar pagos de períodos cerrados con el sistema antiguo.
+   */
+  getFechaInicioOperativa(): string | null {
+    if (this.tipoCierre === 'etapas') {
+      const primeraEtapa = this.etapasCierre.length ? this.etapasCierre[0] : null;
+      return this.getDateOnly(primeraEtapa && primeraEtapa.fechaInicio);
+    }
+
+    const centro = this.cerrar.length ? this.cerrar[0] : null;
+    const ultimo = centro ? this.getUltimoCierrePorCentro(centro) : null;
+    if (!ultimo) {
+      return null;
+    }
+    const timestamp = this.getFechaCorteHistorica(ultimo, centro);
+    if (!timestamp) {
+      return null;
+    }
+    const siguiente = new Date(timestamp);
+    siguiente.setDate(siguiente.getDate() + 1);
+    return this.formatDateInput(siguiente);
+  }
+
+  /** Término de la última etapa (YYYY-MM-DD), para mostrarlo en la vista previa. */
+  getFechaCorteInputEtapas(): string {
+    return this.getDateOnly(this.getFechaCorteOperativa()) || '';
+  }
+
+  /** Texto para el paso 2 (directo): desde cuándo entra. */
+  getTextoInicioDirecto(): string {
+    const inicio = this.getFechaInicioOperativa();
+    return inicio
+      ? 'desde el ' + this.formatFechaPreview(inicio) + ' (día siguiente al último cierre de este centro)'
+      : 'desde el primer pago registrado (este centro no tiene cierres anteriores)';
+  }
+
+  /** Tipos de movimiento que son egresos (salen de environment.tiposOC, igual que la Cuenta Corriente). */
+  private getTiposEgreso(): number[] {
+    const tipos: any = (environment as any).tiposOC || {};
+    return [tipos.ordenCompra, tipos.ordenPedido, tipos.egreso, tipos.cajaChica]
+      .filter(v => v !== undefined && v !== null)
+      .map(v => Number(v));
+  }
+
+  private getTipoMovimientoTexto(tipoOC: any): string {
+    const tipos: any = (environment as any).tiposOC || {};
+    const t = Number(tipoOC);
+    if (t === Number(tipos.ordenCompra)) { return 'OC'; }
+    if (t === Number(tipos.ordenPedido)) { return 'OP'; }
+    if (t === Number(tipos.cajaChica)) { return 'Caja chica'; }
+    if (t === Number(tipos.egreso)) { return 'Egreso'; }
+    return 'Mov.';
+  }
+
+  /** idEstadoPago que ya están en algún cierre del histórico. */
+  private getIdsEstadoPagoCerrados(): { [id: string]: boolean } {
+    const ids: { [id: string]: boolean } = {};
+    (this.cierresHistoricos || []).forEach(cierre => {
+      (cierre.OC || []).concat(cierre.OP || []).forEach((orden: any) => {
+        (orden.estadosPagos || []).forEach((pago: any) => {
+          if (pago && pago.idEstadoPago) {
+            ids[String(pago.idEstadoPago)] = true;
+          }
+        });
+      });
+    });
+    return ids;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Confirmar
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Guarda el cierre en el histórico (Firebase, documento del año).
+   * Cada movimiento de la cuenta corriente se guarda como una "orden" con sus pagos cerrados
+   * (idEstadoPago incluido), así lo leen igual el % de los centros y el panel de historial.
+   * Los pagos no se modifican en el backend: "cerrado" = está en un cierre del histórico.
+   */
+  confirmarCierre() {
+    const preview = this.previewCierre;
+    if (!preview || !preview.aCerrar.length || !this.puedeConcluir() || !this.getFechaCorteOperativa()) {
+      return;
+    }
+
+    const centro = this.cerrar[0];
+    const ordenes: { [id: string]: any } = {};
+    preview.aCerrar.forEach((fila: any) => {
+      const m = fila.mov;
+      const id = 'nest-' + m.idMovimiento;
+      if (!ordenes[id]) {
+        ordenes[id] = {
+          _id: id,
+          origen: 'nest',
+          idMovimiento: m.idMovimiento,
+          folio: m.folio || m.correlativo || null,
+          tipoOC: m.tipoOC,
+          tipo: fila.tipo,
+          subCentroCosto: centro,
+          ingresoEgreso: 1,
+          proveedor: m.nombreProveedor ? { nombre: m.nombreProveedor } : null,
+          descripcion: m.descripcion || null,
+          estadosPagos: []
+        };
+      }
+      ordenes[id].estadosPagos.push({
+        idEstadoPago: m.idEstadoPago,
+        fecha: fila.fecha + 'T00:00:00',
+        monto: fila.monto,
+        factura: m.numeroFactura || null,
+        numeroPago: m.numeroPago || null,
+        estado: m.estado,
+        pagado: fila.pagado,
+        cerrado: true
+      });
+    });
+
+    const lista = Object.keys(ordenes).map(k => ordenes[k]);
+    const cierre: any = {
+      _id: null,
+      agno: this.getAgnoCierre(),
+      OC: lista.filter(o => o.tipo !== 'OP'),
+      OP: lista.filter(o => o.tipo === 'OP'),
+      detalleCierre: [this.buildDetalleCierre(preview)]
+    };
+
+    this.loading = true;
+    this.persistirCierre(cierre).subscribe(() => {
+      this.loading = false;
+      this.previewCierre = null;
+      this.showConcluirSuccess(preview);
+      this.reload.emit(null);
+    }, (error: any) => this.handleConcluirError(error));
   }
 
   retEP(estadoPagos: any[]): any[] {
-    return (estadoPagos || []).filter(estadoPago =>
-      this.isEstadoPagoEnPeriodo(estadoPago) && !estadoPago.cerrado
-    );
+    return (estadoPagos || []).filter(estadoPago => this.debeCerrarse(estadoPago));
+  }
+
+  /**
+   * Un pago se cierra si: está en el período, no se había cerrado antes, no está anulado
+   * y está PAGADO (estado 4). Si "incluir pendientes" está marcado, también entran los no pagados.
+   */
+  debeCerrarse(estadoPago: any): boolean {
+    if (!estadoPago || estadoPago.cerrado || !this.isEstadoPagoEnPeriodo(estadoPago) || this.esAnulado(estadoPago)) {
+      return false;
+    }
+    return this.incluirPendientes || this.esPagado(estadoPago);
+  }
+
+  private esPagado(estadoPago: any): boolean {
+    return Number(estadoPago && estadoPago.estado) === 4;
+  }
+
+  private esAnulado(estadoPago: any): boolean {
+    return Number(estadoPago && estadoPago.estado) === 5;
+  }
+
+  getEstadoPagoTexto(estadoPago: any): string {
+    switch (Number(estadoPago && estadoPago.estado)) {
+      case 1: return 'Orden de compra';
+      case 2: return 'Comprometido';
+      case 3: return 'Facturado';
+      case 4: return 'Pagado';
+      case 5: return 'Anulado';
+      default: return 'Sin estado';
+    }
+  }
+
+  /** dd/mm/aaaa para la vista previa. */
+  formatFechaPreview(fecha: string): string {
+    if (!fecha) {
+      return '--';
+    }
+    const partes = fecha.split('-');
+    return partes.length === 3 ? partes[2] + '/' + partes[1] + '/' + partes[0] : fecha;
   }
 
   cerrarEP(ordenesOriginales: any[], ordenesCierre: any[], tipo: number): Observable<any>[] {
@@ -391,14 +888,22 @@ export class CierreAnualComponent implements OnInit, OnChanges {
       .filter(orden => !!idsSeleccionados[String(orden._id)])
       .map(orden => {
         orden.estadosPagos = (orden.estadosPagos || []).map(estadoPago =>
-          this.isEstadoPagoEnPeriodo(estadoPago) && !estadoPago.cerrado
+          this.debeCerrarse(estadoPago)
             ? { ...estadoPago, cerrado: true }
             : { ...estadoPago }
         );
 
-        return tipo == 1
+        const put$: Observable<any> = tipo == 1
           ? this.OrdenCompra.putOrdenCompra(orden)
           : this.OrdenPedido.putOrdenPedido(orden);
+
+        return put$.pipe(
+          map(() => ({ ok: true, folio: orden.folio || orden._id, tipo })),
+          catchError((error: any) => {
+            console.error('No se pudo marcar como cerrada la orden', orden.folio || orden._id, error);
+            return of({ ok: false, folio: orden.folio || orden._id, tipo });
+          })
+        );
       });
   }
 
@@ -413,7 +918,7 @@ export class CierreAnualComponent implements OnInit, OnChanges {
   }
 
   private persistirCierre(cierre: any): Observable<any> {
-    return this.Cierre.getCierreByAgno(this.agno).pipe(
+    return this.Cierre.getCierreByAgno(cierre.agno).pipe(
       take(1),
       mergeMap((cierreHistorico: any[]) => {
         if (!cierreHistorico || !cierreHistorico.length) {
@@ -421,12 +926,8 @@ export class CierreAnualComponent implements OnInit, OnChanges {
         }
 
         const historico = cierreHistorico[0];
-        historico.OC = historico.OC && historico.OC.length
-          ? historico.OC.concat(cierre.OC).filter(this.onlyUnique)
-          : cierre.OC;
-        historico.OP = historico.OP && historico.OP.length
-          ? historico.OP.concat(cierre.OP).filter(this.onlyUnique)
-          : cierre.OP;
+        historico.OC = this.mergeOrdenesCierre(historico.OC, cierre.OC);
+        historico.OP = this.mergeOrdenesCierre(historico.OP, cierre.OP);
         historico.detalleCierre = this.mergeDetalleCierre(historico.detalleCierre, cierre.detalleCierre);
 
         return this.Cierre.guardarCierreEnFirebase(historico);
@@ -443,27 +944,67 @@ export class CierreAnualComponent implements OnInit, OnChanges {
     }
   }
 
-  private showConcluirSuccess() {
+  /** El cierre quedó guardado, pero algunas órdenes no se pudieron marcar como cerradas. */
+  private showMarcadoParcial(fallidas: any[]) {
+    if (typeof Swal === 'undefined') {
+      return;
+    }
+
+    const folios = fallidas.map(f => (f.tipo == 1 ? 'OC ' : 'OP ') + f.folio).join(', ');
+    Swal.fire({
+      title: 'Cierre guardado con avisos',
+      html: '<p style="font-size:14px">El cierre de <b>' + (this.cerrar[0] || 'el centro') + '</b> quedó registrado, '
+        + 'pero estas órdenes no se pudieron marcar como cerradas:</p>'
+        + '<p style="font-size:13px"><b>' + folios + '</b></p>'
+        + '<p style="font-size:13px;color:#888">Repite el cierre con los mismos datos para marcarlas: '
+        + 'el histórico no duplica los pagos que ya están registrados.</p>',
+      icon: 'warning'
+    });
+  }
+
+  private showConcluirSuccess(preview?: any) {
     if (typeof Swal === 'undefined') {
       return;
     }
 
     const centro = this.cerrar.length ? this.cerrar[0] : 'centro seleccionado';
-    Swal.fire(
-      'Cierre',
-      'Se ha realizado correctamente el cierre de ' + centro + ' para el periodo ' + this.getPeriodoVisible(),
-      'success'
-    );
+    const pendientes = preview && preview.pendientes.length && !this.incluirPendientes
+      ? '<p style="font-size:13px;color:#888">Quedaron ' + preview.pendientes.length + ' pago(s) pendientes ($ '
+        + this.formatMonto(preview.totalPendiente) + ') para el próximo cierre.</p>'
+      : '';
+    Swal.fire({
+      title: 'Cierre realizado',
+      html: '<p style="font-size:14px">Se cerró <b>' + centro + '</b> para el período <b>' + this.getPeriodoVisible() + '</b>.</p>'
+        + (preview ? '<p style="font-size:14px">' + preview.aCerrar.length + ' pago(s) por $ ' + this.formatMonto(preview.totalACerrar) + '.</p>' : '')
+        + pendientes,
+      icon: 'success'
+    });
   }
 
-  private buildDetalleCierre(): any {
+  formatMonto(valor: number): string {
+    return Math.round(Number(valor) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  private buildDetalleCierre(preview?: any): any {
     const esEtapas = this.tipoCierre === 'etapas';
 
     return {
+      // Foto de los números al momento de cerrar
+      resumen: preview ? {
+        pagosCerrados: preview.aCerrar.length,
+        totalCerrado: preview.totalACerrar,
+        ordenesCerradas: preview.ordenesACerrar,
+        pendientesExcluidos: this.incluirPendientes ? 0 : preview.pendientes.length,
+        totalPendiente: this.incluirPendientes ? 0 : preview.totalPendiente,
+        incluyePendientes: this.incluirPendientes
+      } : null,
+      fechaRegistro: new Date().toISOString(),
+      idUsuario: this.getIdUsuarioActual(),
       centroCosto: this.cerrar[0],
       tipoCierre: this.tipoCierre,
       cantidadEtapas: esEtapas ? this.cantidadEtapas : 1,
-      fechaInicio: esEtapas && this.etapasCierre.length ? this.etapasCierre[0].fechaInicio : null,
+      fechaInicio: esEtapas && this.etapasCierre.length ? this.etapasCierre[0].fechaInicio : (preview ? preview.fechaInicio : null),
+      origen: 'nest',
       fechaCorte: this.getFechaCorteOperativa(),
       etapas: esEtapas
         ? this.etapasCierre.map(etapa => ({
@@ -475,9 +1016,61 @@ export class CierreAnualComponent implements OnInit, OnChanges {
     };
   }
 
+  /**
+   * Un detalle por centro dentro del documento del año (el más reciente, que es el que leen las pantallas).
+   * Si el centro ya tenía uno, el anterior no se pierde: queda en `historial` del nuevo.
+   */
   private mergeDetalleCierre(actual: any[], nuevo: any[]): any[] {
-    const existente = (actual || []).filter(detalle => detalle && detalle.centroCosto !== nuevo[0].centroCosto);
-    return existente.concat(nuevo);
+    const nuevoDetalle = nuevo[0];
+    const anterior = (actual || []).find(detalle => detalle && detalle.centroCosto === nuevoDetalle.centroCosto);
+    const otros = (actual || []).filter(detalle => detalle && detalle.centroCosto !== nuevoDetalle.centroCosto);
+
+    if (anterior) {
+      const { historial, ...detalleAnterior } = anterior;
+      nuevoDetalle.historial = (historial || []).concat([detalleAnterior]);
+    }
+
+    return otros.concat([nuevoDetalle]);
+  }
+
+  /**
+   * Junta las órdenes del histórico con las del cierre nuevo.
+   * Si una orden ya estaba (mismo _id), se le AGREGAN los pagos nuevos en vez de descartarla
+   * (antes se quedaba la copia vieja y los pagos nuevos no llegaban al histórico).
+   * Un pago que ya estaba no se repite (misma llave: orden + fecha + monto + n° pago + factura).
+   */
+  private mergeOrdenesCierre(historicas: any[], nuevas: any[]): any[] {
+    const porId: { [id: string]: any } = {};
+    const resultado = (historicas || []).map(orden => {
+      const copia = { ...orden, estadosPagos: (orden.estadosPagos || []).slice() };
+      if (orden && orden._id !== undefined && orden._id !== null) {
+        porId[String(orden._id)] = copia;
+      }
+      return copia;
+    });
+
+    (nuevas || []).forEach(orden => {
+      const existente = orden && orden._id !== undefined && orden._id !== null ? porId[String(orden._id)] : null;
+      if (!existente) {
+        resultado.push(orden);
+        if (orden && orden._id !== undefined && orden._id !== null) {
+          porId[String(orden._id)] = orden;
+        }
+        return;
+      }
+
+      const llaves: { [llave: string]: boolean } = {};
+      existente.estadosPagos.forEach(pago => llaves[this.buildPagoCerradoKey(existente, pago)] = true);
+      (orden.estadosPagos || []).forEach(pago => {
+        const llave = this.buildPagoCerradoKey(existente, pago);
+        if (!llaves[llave]) {
+          llaves[llave] = true;
+          existente.estadosPagos.push(pago);
+        }
+      });
+    });
+
+    return resultado;
   }
 
   // ---------------------------------------------------------------------------
@@ -503,6 +1096,10 @@ export class CierreAnualComponent implements OnInit, OnChanges {
   private getDateOnly(value: any): string | null {
     if (!value) {
       return null;
+    }
+
+    if (value instanceof Date) {
+      return isNaN(value.getTime()) ? null : value.toISOString().split('T')[0];
     }
 
     const date = String(value).split('T')[0];
@@ -600,6 +1197,15 @@ export class CierreAnualComponent implements OnInit, OnChanges {
     return fecha.getFullYear() + '-' + month + '-' + day;
   }
 
+  private getIdUsuarioActual(): any {
+    try {
+      const usuario = JSON.parse(localStorage.getItem('usuario') || 'null');
+      return usuario && usuario.idUsuario ? usuario.idUsuario : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Estado inicial
   // ---------------------------------------------------------------------------
@@ -607,11 +1213,14 @@ export class CierreAnualComponent implements OnInit, OnChanges {
   private resetFormulario() {
     this.setAgnoDefault();
     this.cerrar = [];
+    this.editandoCentro = false;
     this.tipoCierre = null;
     this.cantidadEtapas = null;
     this.etapasCierre = [];
     this.loading = false;
     this.fechaCorte = null;
+    this.incluirPendientes = false;
+    this.previewCierre = null;
     this.limpiarInputFechaCorte();
   }
 
@@ -674,6 +1283,7 @@ export class CierreAnualComponent implements OnInit, OnChanges {
 
     this.resumenPorCentro = resumen;
     this.agnoUltimoCierrePorCentro = agnos;
+    this.versionResumen++;
   }
 
   private calcularPorcentajeCentro(centroCosto: string): number {
@@ -777,6 +1387,9 @@ export class CierreAnualComponent implements OnInit, OnChanges {
   }
 
   private buildPagoCerradoKey(orden: any, estadoPago: any): string {
+    if (estadoPago && estadoPago.idEstadoPago) {
+      return 'ep|' + estadoPago.idEstadoPago;
+    }
     return [
       orden && orden._id ? orden._id : '',
       estadoPago && estadoPago.fecha ? estadoPago.fecha : '',
