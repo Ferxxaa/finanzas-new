@@ -1,4 +1,4 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { Component, Input, NgZone, OnInit } from '@angular/core';
 import { Observable } from 'rxjs';
 import { sOrdenComra } from '../../../../services/sOrdenComra.service';
 import { ReporteDetalleTipoGastoEntity } from '../../../../models/reporteCentroCosto';
@@ -8,6 +8,9 @@ import { viewCentroCostoService } from '../../../../services/sViewCentroCosto.se
 import { ResumenTipoGastoService } from '../../../../services/resumen-tipo-gasto.service';
 import { etiquetaGastoService } from '../../../../services/sEtiquetaGasto.service';
 import 'rxjs/add/observable/of';
+import 'rxjs/add/observable/combineLatest';
+import 'rxjs/add/operator/first';
+import 'rxjs/add/operator/catch';
 import 'rxjs/add/operator/map';
 import 'rxjs/add/operator/shareReplay';
 
@@ -42,7 +45,8 @@ export class DetalleOrdenComponent implements OnInit {
     private OrdenCompra: sOrdenComra,
     private etiquetaGastoService: etiquetaGastoService,
     private ReporteCentroCostoService: ReporteCentroCostoService,
-    private resumenTipoGastoService: ResumenTipoGastoService
+    private resumenTipoGastoService: ResumenTipoGastoService,
+    private zone: NgZone
   ) {
     this.tiposGasto$ = null;
     this.graph = false;
@@ -77,9 +81,25 @@ export class DetalleOrdenComponent implements OnInit {
   }
 
   private loadEtiquetaTotales() {
-    const detalle$ = this.etiquetaGastoService
-      .getDetalleEtiquetas(Number(this.idCentroCosto))
-      .shareReplay(1);
+    const idCentro = Number(this.idCentroCosto);
+
+    // Solo etiquetas que pertenecen a este centro de costo
+    // combineLatest + first: el catálogo puede venir de Firestore (no se completa solo)
+    const combinado$ = Observable.combineLatest(
+      this.etiquetaGastoService.getDetalleEtiquetas(idCentro),
+      this.etiquetaGastoService.getEtiquetasGastos().catch(() => Observable.of(null))
+    ).first()
+      .map(([filas, etiquetas]: any[]) => this.filtrarEtiquetasDelCentro(filas || [], etiquetas, idCentro));
+
+    // Firestore responde fuera de la zona de Angular: se vuelve a entrar para que se pinte la tabla
+    const detalle$ = new Observable<any[]>(obs => {
+      const sub = combinado$.subscribe(
+        v => this.zone.run(() => obs.next(v)),
+        e => this.zone.run(() => obs.error(e)),
+        () => this.zone.run(() => obs.complete())
+      );
+      return () => sub.unsubscribe();
+    }).shareReplay(1);
 
     this.etiquetaDetalle$ = detalle$;
     this.etiquetaTotales$ = detalle$.map((filas) => {
@@ -125,6 +145,65 @@ export class DetalleOrdenComponent implements OnInit {
         })
         .sort((a, b) => a.nombreEtiqueta.localeCompare(b.nombreEtiqueta));
     });
+  }
+
+  /**
+   * Deja solo las filas cuya etiqueta es de este centro de costo.
+   * Las etiquetas sin centro asignado se mantienen. Si no se pudo cargar el catálogo, no se filtra.
+   * Las filas descartadas quedan en consola (son movimientos etiquetados con una etiqueta de otro centro).
+   */
+  private filtrarEtiquetasDelCentro(filas: any[], etiquetas: any[], idCentro: number): any[] {
+    if (!etiquetas || !etiquetas.length || !idCentro) {
+      return filas;
+    }
+
+    const normal = (v: any) => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
+    const idsOtroCentro = {};
+    const nombresOtroCentro = {};
+    const idsPropios = {};
+    const nombresPropios = {};
+
+    etiquetas.forEach((e: any) => {
+      if (!e) { return; }
+      const id = e.idEtiqueta !== undefined ? e.idEtiqueta : (e.etiquetaId !== undefined ? e.etiquetaId : e.id);
+      const nombre = normal(e.nombreEtiqueta);
+      const centro = Number(e.idCentroCosto);
+      if (!centro) { return; } // etiqueta sin centro: no se filtra
+      if (centro === idCentro) {
+        if (id !== undefined && id !== null) { idsPropios[String(id)] = true; }
+        if (nombre) { nombresPropios[nombre] = true; }
+      } else {
+        if (id !== undefined && id !== null) { idsOtroCentro[String(id)] = true; }
+        if (nombre) { nombresOtroCentro[nombre] = true; }
+      }
+    });
+
+    const descartadas = [];
+    const resultado = filas.filter((fila: any) => {
+      if (!fila) { return false; }
+      const id = fila.etiquetaId !== undefined ? fila.etiquetaId : fila.idEtiqueta;
+      const nombre = normal(fila.nombreEtiqueta);
+      const esPropia = (id !== undefined && id !== null && idsPropios[String(id)]) || nombresPropios[nombre];
+      const esDeOtro = (id !== undefined && id !== null && idsOtroCentro[String(id)]) || nombresOtroCentro[nombre];
+      if (!esPropia && esDeOtro) {
+        descartadas.push(fila);
+        return false;
+      }
+      return true;
+    });
+
+    if (descartadas.length) {
+      console.warn('[Etiquetas] Movimientos de este centro con etiqueta de otro centro (no se muestran):');
+      if (console.table) {
+        console.table(descartadas.map((f: any) => ({
+          etiqueta: f.nombreEtiqueta,
+          tipoGasto: f.nombreTipoGasto || f.tipoLabel,
+          total: this.num(f.total)
+        })));
+      }
+    }
+
+    return resultado;
   }
 
   private esIngreso(fila: any): boolean {

@@ -115,10 +115,12 @@ export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
   private getTotalContratos(idCentroCosto: number): Observable<number | null> {
     return this.contratoService.getContratoByIdCentroCosto(idCentroCosto)
       .map((contratos: Contrato[]) => {
+        // Solo contratos activos (los eliminados quedan con isActive = false)
         if (!contratos || !contratos.length) {
           return null;
         }
-        return contratos.reduce((total, contrato) => {
+        const activos = contratos.filter(c => c && (c as any).isActive !== false);
+        return activos.reduce((total, contrato) => {
           const monto = Number(contrato.monto);
           return total + (isNaN(monto) ? 0 : monto);
         }, 0);

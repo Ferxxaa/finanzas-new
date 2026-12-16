@@ -12,7 +12,11 @@
 
 .contenido {
     width: 40%;
+    min-width: 520px;
     min-height: 25vh;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
     background-color: white;
     border-radius: 5px;
 }
@@ -30,10 +34,11 @@ header {
 
 section {
     padding: 0px 20px;
+    overflow-y: auto;
 }
 
 footer {
-    padding: 0px 20px 20px 20px;
+    padding: 12px 20px 20px 20px;
 }
 
 .mb10px {
@@ -60,10 +65,10 @@ footer {
 
 .contrato-item {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 150px 40px;
+    grid-template-columns: minmax(0, 1fr) 150px 64px;
     align-items: center;
     gap: 12px;
-    padding: 8px 10px;
+    padding: 6px 10px;
     border-bottom: 1px solid #ececec;
     cursor: pointer;
 }
@@ -73,7 +78,6 @@ footer {
 }
 
 .contrato-nombre {
-    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -88,22 +92,46 @@ footer {
 
 .contrato-acciones {
     justify-self: end;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+.accion-btn {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    cursor: pointer;
+    transition: background-color 0.15s;
 }
 
 .editar-btn {
-    width: 28px;
-    height: 28px;
-    line-height: 28px;
+    color: #555555;
 }
 
-.editar-btn .icon-lapiz {
-    font-size: 18px;
-    line-height: 18px;
+.editar-btn:hover {
+    background-color: #e9edf2;
+}
+
+.eliminar-btn {
+    color: #c62828;
+}
+
+.eliminar-btn:hover {
+    background-color: #fdecea;
 }
 
 .total-contratos {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 150px;
+    grid-template-columns: minmax(0, 1fr) 150px 64px;
     align-items: center;
     gap: 12px;
     margin-top: 8px;
@@ -122,7 +150,7 @@ footer {
     font-weight: 700;
 }
 
-.active{
+.active {
     transition: 0.5s;
     background-color: rgb(230, 230, 255);
 }

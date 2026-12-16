@@ -27,14 +27,18 @@
                 </div>
             </div>
             <ul class="lista-contratos">
-                <li *ngFor="let contrato of contratos$ | async; let i = index"
+                <li *ngFor="let contrato of contratos; let i = index"
                     role="button" class="contrato-item" [ngClass]="{'active': i == indiceEditar}">
                     <span class="contrato-nombre">{{contrato.nombreContrato}}</span>
                     <span class="contrato-monto">$ {{contrato.monto | number: '1.0-0' | comatopoint}}</span>
                     <span class="contrato-acciones">
-                        <button type="button" mat-icon-button class="editar-btn"
+                        <button type="button" class="accion-btn editar-btn"
                             (click)="cargaContrato(contrato, i, $event)" title="Editar contrato">
-                            <span class="icon-lapiz">&#9998;</span>
+                            <i class="fa fa-pencil"></i>
+                        </button>
+                        <button type="button" class="accion-btn eliminar-btn"
+                            (click)="eliminarContrato(contrato, $event)" title="Eliminar contrato">
+                            <i class="fa fa-trash"></i>
                         </button>
                     </span>
                 </li>

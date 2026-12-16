@@ -6,6 +6,7 @@ import { mSubCentroCosto } from "../../../models/mSubCentroCosto";
 import { contratoService } from "../../../services/Nest/contratoService.service";
 import { Contrato, ContratoAdd } from "../../../models/nestContrato";
 import { Observable } from "rxjs";
+import "rxjs/add/operator/map";
 import { CentroCosto } from "../../../models/nestCentroCosto";
 
 declare var Swal: any;
@@ -134,6 +135,57 @@ export class AddContratoComponent implements OnInit {
     })
   }
 
+  /**
+   * Elimina (desactiva) un contrato: se guarda con isActive = false.
+   * No se borra de la base, así no se pierden ingresos / estados de pago asociados.
+   */
+  eliminarContrato(contrato: Contrato, event?: Event) {
+    if (event) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
+    if (!contrato || !contrato.idContrato) {
+      return;
+    }
+
+    Swal.fire({
+      title: 'Eliminar contrato',
+      text: '¿Seguro que quieres eliminar "' + contrato.nombreContrato + '"? El total de contratos del centro de costo va a bajar.',
+      type: 'warning',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, eliminar',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#d33'
+    }).then((result: any) => {
+      // sweetalert2 < 9 usa result.value, >= 9 usa result.isConfirmed
+      const confirmado = result && (result.isConfirmed || result.value === true);
+      if (!confirmado) {
+        return;
+      }
+
+      this.contratoService.getContratoById(contrato.idContrato).subscribe(
+        res => {
+          const desactivado: ContratoAdd = {
+            ...(res as any),
+            centroCosto: res.centroCosto ? res.centroCosto.idCentroCosto : this.centroCosto.idCentroCosto,
+            empresa: res.empresa ? res.empresa.idEmpresa : (this.contrato && this.contrato.empresa),
+            isActive: false
+          };
+          this.contratoService.putContrato(desactivado).subscribe(
+            _ => {
+              Swal.fire('Contrato', 'Se ha eliminado el contrato', 'success');
+              this.reiniciarFormulario();
+              this.cargarContratos();
+            },
+            _ => Swal.fire('Contrato', 'Ha ocurrido un error al eliminar el contrato', 'error')
+          );
+        },
+        _ => Swal.fire('Contrato', 'No se pudo cargar el contrato', 'error')
+      );
+    });
+  }
+
   cancelarEdicion() {
     this.reiniciarFormulario();
   }
@@ -143,7 +195,9 @@ export class AddContratoComponent implements OnInit {
   }
 
   private cargarContratos() {
-    this.contratos$ = this.contratoService.getContratoByIdCentroCosto(this.centroCosto.idCentroCosto);
+    // Solo contratos activos (los eliminados quedan con isActive = false)
+    this.contratos$ = this.contratoService.getContratoByIdCentroCosto(this.centroCosto.idCentroCosto)
+      .map((contratos: Contrato[]) => (contratos || []).filter(c => c && (c as any).isActive !== false));
     this.contratos$.subscribe((contratos: Contrato[]) => {
       this.contratos = contratos || [];
       this.totalMontoContratos = this.contratos.reduce((total, item) => {
