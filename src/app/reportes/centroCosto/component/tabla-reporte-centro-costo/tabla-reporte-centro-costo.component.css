@@ -30,3 +30,9 @@ tbody tr.pointer:hover > td {
   word-wrap: break-word;
   overflow-wrap: break-word;
 }
+
+/* Fila del detalle: sin padding lateral para que la tabla de etiquetas quede alineada */
+.tabla-cc-alineada td.detalle-td {
+  padding-left: 0;
+  padding-right: 0;
+}

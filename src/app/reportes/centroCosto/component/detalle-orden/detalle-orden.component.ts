@@ -137,10 +137,15 @@ export class DetalleOrdenComponent implements OnInit {
       return Object.keys(totals)
         .map((key) => {
           const etiqueta = totals[key];
+          // Mismas fórmulas que la fila del centro de costo:
+          // Total Contratos = ingresos, Contratos = neto (/1.19), IVA = neto * 0.19, Utilidad = Total Contratos - Gastado
+          etiqueta.totalContratos = etiqueta.ingresos;
+          etiqueta.contratos = etiqueta.ingresos / 1.19;
+          etiqueta.iva = etiqueta.contratos * 0.19;
           etiqueta.utilidad = etiqueta.ingresos - etiqueta.gastos;
+          etiqueta.porcentajeUtilidad = etiqueta.ingresos ? etiqueta.utilidad * 100 / etiqueta.ingresos : 0;
           etiqueta.utilidadMensual = this.duracion ? etiqueta.utilidad / Number(this.duracion) : 0;
-          etiqueta.contratos = etiqueta.ingresos;
-          etiqueta.iva = etiqueta.ingresos * 0.19;
+          etiqueta.porcentajeUtilidadMensual = etiqueta.ingresos ? etiqueta.utilidadMensual * 100 / etiqueta.ingresos : 0;
           return etiqueta;
         })
         .sort((a, b) => a.nombreEtiqueta.localeCompare(b.nombreEtiqueta));

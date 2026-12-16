@@ -58,8 +58,8 @@
           (((item.ingresos - item.totalOrden) / item.duracion) * 100 / item.ingresos) : 0) | number : '1.0-2' | comatopoint}} %</td>
       </tr>
       <tr *ngIf="item.view && item.idCentroCosto">
-        <td colspan="13">
-          <!-- <app-detalle-orden [ordenesCentroCosto]=item.ordenes [totalOC]="item.totalOrden"></app-detalle-orden> -->
+        <!-- Sin padding lateral para que la tabla de etiquetas calce con estas columnas -->
+        <td colspan="13" class="detalle-td">
           <app-detalle-orden [idCentroCosto]="item.idCentroCosto" [totalOC]="item.totalOrden"
             [ingresos]="item.ingresos" [duracion]="item.duracion"></app-detalle-orden>
         </td>

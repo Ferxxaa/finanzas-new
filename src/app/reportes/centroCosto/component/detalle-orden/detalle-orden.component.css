@@ -80,3 +80,36 @@ th {
     height: 20px;
     width: 20px;
 }
+/* ===== Tabla de etiquetas alineada con el Consolidado (pegar al final de detalle-orden.component.css) ===== */
+
+.tabla-etiquetas-alineada {
+    table-layout: fixed;
+    width: 100%;
+    margin-bottom: 0;
+}
+
+.tabla-etiquetas-alineada th,
+.tabla-etiquetas-alineada td {
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    padding-left: 6px;
+    padding-right: 6px;
+}
+
+.tabla-etiquetas-alineada .etiqueta-nombre mat-icon {
+    vertical-align: middle;
+    font-size: 18px;
+    height: 18px;
+    width: 18px;
+    margin-right: 4px;
+}
+
+.tabla-etiquetas-alineada .sub-row td {
+    background-color: #ffffff;
+    font-size: 11px;
+    color: #555555;
+}
+
+.tabla-etiquetas-alineada .sub-nombre {
+    padding-left: 32px !important;
+}
