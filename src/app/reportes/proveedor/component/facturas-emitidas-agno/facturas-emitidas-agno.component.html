@@ -41,7 +41,7 @@
                 </td>
 
             </tr>
-            <tr *ngFor="let factura of pagadas(mes.reporteVentas)" class="myCollapse" [attr.name]="'tr-' + mes.mes">
+            <tr *ngFor="let factura of facturadas(mes.reporteVentas)" class="myCollapse" [attr.name]="'tr-' + mes.mes">
                 <td>{{factura.numeroFactura}}</td>
                 <td>{{factura.tipo == 5 ? 'AFECTA': 'EXENTA'}}</td>
                 <td>{{factura.descripcion | cortarTextos:35}}</td>
@@ -50,9 +50,9 @@
                     {{factura.nombreCentroCosto}}
                 </td>
                 <td>{{factura.descripcion | cortarTextos:45}}</td>
-                <td class="text-white bold center bg-success">
-                    <!-- [ngClass]="{'bg-success': factura.estado == 4, 'bg-danger': factura.estado<4}" -->
-                    Pagado
+                <td class="text-white bold center"
+                    [ngClass]="{'bg-success': esPagada(factura), 'bg-info': !esPagada(factura)}">
+                    {{textoEstado(factura)}}
                 </td>
                 <td class="center">{{factura.fechaPago | date:'dd/MM/yyyy'}}</td>
                 <td class="right">
@@ -132,8 +132,6 @@
                 </td>
                 <td>{{factura.descripcion | cortarTextos:45}}</td>
                 <td class="text-white bold center bg-danger">
-                    <!-- [ngClass]="{'bg-success': factura.estado == 'Pagado', 'bg-danger': factura.estado=='Pendiente'}">
-                    {{factura.estado}} -->
                     Pendiente
                 </td>
                 <td class="center">{{factura.fechaPago | date:'dd/MM/yyyy'}}</td>

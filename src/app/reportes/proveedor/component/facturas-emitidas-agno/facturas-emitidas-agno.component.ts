@@ -40,15 +40,12 @@ export class FacturasEmitidasAgnoComponent implements OnInit, OnChanges {
   @Input() agno: number;
 
   constructor() {
-    // this.setDefaultValue();
   }
 
   ngOnInit() {
-    // console.log(this.ResumenAgno);
   }
 
   ngOnChanges(change: SimpleChanges) {
-    // console.log(this.ResumenAgno);
   }
 
   filtrar(centroCosto: string, arr: registroClientes[], mes?: string): registroClientes[] {
@@ -58,82 +55,122 @@ export class FacturasEmitidasAgnoComponent implements OnInit, OnChanges {
       return arr
   }
 
-  retTotalNeto(repoVentas: ReporteVentas[]): number {
-    if (!repoVentas)
-      return 0
-    // return repoVentas.tipo == 5 ? repoVentas.monto / 1.19 : repoVentas.monto
-    return this.pagadas(repoVentas).reduce((acc, el) => acc + (el.tipo == 5 ? el.monto / 1.19 : el.monto), 0)
+  // ---------- Clasificación ----------
+
+  /** Tiene número de factura asignado */
+  tieneFactura(el: ReporteVentas): boolean {
+    const num: any = (el as any).numeroFactura;
+    return num !== null && num !== undefined && String(num).trim() !== '' && String(num).trim() !== '0';
   }
 
-  retTotalNetoProyectadas(): number {
+  esPagada(el: ReporteVentas): boolean {
+    return el.estado == 4;
+  }
+
+  /** Va en su mes: tiene factura o ya está pagada */
+  esDelMes(el: ReporteVentas): boolean {
+    return this.tieneFactura(el) || this.esPagada(el);
+  }
+
+  /** Texto del estado para las filas del mes */
+  textoEstado(el: ReporteVentas): string {
+    return this.esPagada(el) ? 'Pagado' : 'Facturado';
+  }
+
+  /** Facturas que se muestran dentro del mes */
+  facturadas(reporteVentas: ReporteVentas[]): ReporteVentas[] {
+    if (!reporteVentas)
+      return [];
+    return reporteVentas.filter(el => this.esDelMes(el));
+  }
+
+  /** Proyectadas: sin número de factura y sin pagar */
+  pendientes(resumen: ReporteVentasMonth[]): ReporteVentas[] {
+    if (!resumen)
+      return [];
+    return resumen
+      .reduce((acc, el) => acc.concat([...(el.reporteVentas || [])]), [])
+      .filter(el => !this.esDelMes(el));
+  }
+
+  // Se mantiene por compatibilidad
+  pagadas(reporteVentas: ReporteVentas[]): ReporteVentas[] {
+    return this.facturadas(reporteVentas);
+  }
+
+  // ---------- Cálculos ----------
+
+  private neto(el: ReporteVentas): number {
+    return el.tipo == 5 ? el.monto / 1.19 : el.monto;
+  }
+
+  private iva(el: ReporteVentas): number {
+    return el.tipo == 5 ? el.monto / 1.19 * .19 : 0;
+  }
+
+  private sumar(arr: ReporteVentas[], fn: (el: ReporteVentas) => number): number {
+    return (arr || []).reduce((acc, el) => acc + fn(el), 0);
+  }
+
+  private todasFacturadas(): ReporteVentas[] {
     if (!this.ResumenAgno)
-      return 0
-    // return repoVentas.tipo == 5 ? repoVentas.monto / 1.19 : repoVentas.monto
-    return this.pendientes(this.ResumenAgno).reduce((acc, el) => acc + (el.tipo == 5 ? el.monto / 1.19 : el.monto), 0)
+      return [];
+    return this.ResumenAgno.reduce((acc, el) => acc.concat(this.facturadas(el.reporteVentas)), []);
+  }
+
+  // Totales por mes
+  retTotalNeto(repoVentas: ReporteVentas[]): number {
+    return this.sumar(this.facturadas(repoVentas), el => this.neto(el));
   }
 
   retTotalIVA(repoVentas: ReporteVentas[]): number {
-    if (!repoVentas)
-      return 0
-    // return repoVentas.tipo == 5 ? repoVentas.monto * .19 : 0
-    return this.pagadas(repoVentas).reduce((acc, el) => acc + (el.tipo == 5 ? el.monto / 1.19 * .19 : 0), 0)
-  }
-
-  retTotalIVAProyectadas(): number {
-    if (!this.ResumenAgno)
-      return 0
-    // return repoVentas.tipo == 5 ? repoVentas.monto * .19 : 0
-    return this.pendientes(this.ResumenAgno).reduce((acc, el) => acc + (el.tipo == 5 ? el.monto / 1.19 * .19 : 0), 0)
+    return this.sumar(this.facturadas(repoVentas), el => this.iva(el));
   }
 
   retTotalBruto(repoVentas: ReporteVentas[]): number {
-    if (!repoVentas)
-      return 0
-    return this.pagadas(repoVentas).reduce((acc, el) => acc + el.monto, 0)
+    return this.sumar(this.facturadas(repoVentas), el => el.monto);
+  }
+
+  // Totales proyectadas
+  retTotalNetoProyectadas(): number {
+    return this.sumar(this.pendientes(this.ResumenAgno), el => this.neto(el));
+  }
+
+  retTotalIVAProyectadas(): number {
+    return this.sumar(this.pendientes(this.ResumenAgno), el => this.iva(el));
   }
 
   retTotalBrutoPendientes(): number {
-    if (!this.ResumenAgno)
-      return 0
-    return this.pendientes(this.ResumenAgno).reduce((acc, el) => acc + (el.tipo == 5 ? el.monto : el.monto), 0)
+    return this.sumar(this.pendientes(this.ResumenAgno), el => el.monto);
   }
 
-  retTotalNetoAgno() {
-    if (!this.ResumenAgno)
-      return 0
-    return this.ResumenAgno.reduce((acc, el) => acc + this.retTotalNeto(this.pagadas(el.reporteVentas)), 0)
+  // Totales año (facturadas)
+  retTotalNetoAgno(): number {
+    return this.sumar(this.todasFacturadas(), el => this.neto(el));
   }
 
-  retTotalNetoAgnoProyectadas() {
-    if (!this.ResumenAgno)
-      return 0
-    // console.log("Neto Pendiente", this.pendientes(this.ResumenAgno).reduce((acc, el) => acc + el.monto, 0));
-    return this.pendientes(this.ResumenAgno).reduce((acc, el) => acc + (el.monto / 1.19), 0)
+  retTotalIVAAgno(): number {
+    return this.sumar(this.todasFacturadas(), el => this.iva(el));
   }
 
-  retTotalIVAAgno() {
-    if (!this.ResumenAgno)
-      return 0
-    return this.ResumenAgno.reduce((acc, el) => acc + this.retTotalIVA(this.pagadas(el.reporteVentas)), 0)
+  retTotalBrutoAgno(): number {
+    return this.sumar(this.todasFacturadas(), el => el.monto);
   }
 
-  retTotalIVAAgnoPendientes() {
-    if (!this.ResumenAgno)
-      return 0
-    return this.pendientes(this.ResumenAgno).reduce((acc, el) => acc + (el.tipo == 5 ? el.monto / 1.19 * .19 : 0), 0)
+  // Totales año (proyectadas) — usados en "Total con proyectadas"
+  retTotalNetoAgnoProyectadas(): number {
+    return this.retTotalNetoProyectadas();
   }
 
-  retTotalBrutoAgno() {
-    if (!this.ResumenAgno)
-      return 0
-    return this.ResumenAgno.reduce((acc, el) => acc + this.retTotalBruto(this.pagadas(el.reporteVentas)), 0)
+  retTotalIVAAgnoPendientes(): number {
+    return this.retTotalIVAProyectadas();
   }
 
-  retTotalBrutoAgnoPendientes() {
-    if (!this.ResumenAgno)
-      return 0
-    return this.pendientes(this.ResumenAgno).reduce((acc, el) => acc + el.monto, 0)
+  retTotalBrutoAgnoPendientes(): number {
+    return this.retTotalBrutoPendientes();
   }
+
+  // ---------- UI ----------
 
   toggleMes(mes: tablaResumenAgno) {
     let nombre = '[name="tr-' + mes.mes + '"]'
@@ -143,14 +180,6 @@ export class FacturasEmitidasAgnoComponent implements OnInit, OnChanges {
   toggleProyectadas(txtNombre: string) {
     let nombre = '[name="proyectadas"]'
     $(nombre).toggleClass('myCollapse')
-  }
-
-  pagadas(reporteVentas: ReporteVentas[]) {
-    return reporteVentas.filter(el => el.estado == 4)
-  }
-
-  pendientes(reporteVentas: ReporteVentasMonth[]): ReporteVentas[] {
-    return reporteVentas.reduce((acc, el) => acc.concat([...el.reporteVentas]), []).filter(el => el.estado < 4)
   }
 
 }
