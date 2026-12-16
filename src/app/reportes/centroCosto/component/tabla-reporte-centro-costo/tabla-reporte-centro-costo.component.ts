@@ -2,6 +2,8 @@ import { Component, Input, OnChanges, OnInit, SimpleChanges } from '@angular/cor
 import { Observable } from 'rxjs';
 import { ReporteCentroCostoService } from '../../../../services/Nest/reporteCentroCostoConsolidado.service';
 import { contratoService } from '../../../../services/Nest/contratoService.service';
+import { viewCentroCostoService } from '../../../../services/sViewCentroCosto.service';
+import { environment } from '../../../../../environments/environment';
 import { Contrato } from '../../../../models/nestContrato';
 import 'rxjs/add/observable/of';
 import 'rxjs/add/observable/forkJoin';
@@ -14,7 +16,8 @@ import 'rxjs/add/operator/catch';
   styleUrls: ['./tabla-reporte-centro-costo.component.css'],
   providers: [
     ReporteCentroCostoService,
-    contratoService
+    contratoService,
+    viewCentroCostoService
   ]
 })
 export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
@@ -30,7 +33,8 @@ export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
 
   constructor(
     private reporteCentroCostoService: ReporteCentroCostoService,
-    private contratoService: contratoService
+    private contratoService: contratoService,
+    private viewCentroCostoService: viewCentroCostoService
   ) { }
 
   ngOnInit() {
@@ -61,10 +65,10 @@ export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
       }
 
       const rows = filtered.map(item => this.getInitialRow(item));
-      // Se muestran altiro con el valor del backend y se corrigen cuando llegan los contratos.
+      // Se muestran altiro con el valor del backend y se corrigen cuando llegan contratos y gastos.
       this.desplegar$ = Observable.of(rows);
 
-      this.cargarContratosReales(rows).subscribe(rowsCorregidas => {
+      this.cargarDatosReales(rows).subscribe(rowsCorregidas => {
         if (currentRequest !== this.requestId) {
           return;
         }
@@ -74,35 +78,77 @@ export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
   }
 
   /**
-   * Usa el mismo endpoint que el modal de contratos para que ambas pantallas cuadren.
-   * `ingresos` = Total Contratos (igual al total del modal); el template saca
-   * Contratos (/1.19) e IVA a partir de ese valor.
+   * Corrige cada fila con:
+   * - Total Contratos: mismo endpoint que el modal de contratos.
+   * - Monto Gastado: mismo cálculo que /ViewCentroCosto (pagos confirmados + proyectados, bolsa incluida).
    */
-  private cargarContratosReales(rows: any[]): Observable<any[]> {
+  private cargarDatosReales(rows: any[]): Observable<any[]> {
     const requests = rows.map(row => {
       if (!row.idCentroCosto) {
         return Observable.of(row);
       }
 
-      return this.contratoService.getContratoByIdCentroCosto(row.idCentroCosto)
-        .map((contratos: Contrato[]) => {
-          if (!contratos || !contratos.length) {
-            // Sin contratos en Nest: se deja el valor del backend para no romper centros históricos.
-            return row;
-          }
+      return Observable.forkJoin(
+        this.getTotalContratos(row.idCentroCosto),
+        this.getMontoGastado(row.idCentroCosto)
+      ).map(([totalContratos, montoGastado]: any[]) => {
+        let nueva = { ...row };
 
-          // Total Contratos = suma exacta del modal de contratos.
-          const totalContratos = contratos.reduce((total, contrato) => {
-            const monto = Number(contrato.monto);
-            return total + (isNaN(monto) ? 0 : monto);
-          }, 0);
+        // Sin contratos en Nest: se deja el valor del backend para no romper centros históricos.
+        if (totalContratos !== null) {
+          nueva = { ...nueva, contratos: totalContratos, ingresos: totalContratos };
+        }
 
-          return { ...row, contratos: totalContratos, ingresos: totalContratos };
-        })
-        .catch(() => Observable.of(row));
+        // Sin movimientos en la vista: se deja el valor del backend.
+        if (montoGastado !== null) {
+          nueva = { ...nueva, totalOrden: montoGastado, sumaEP: montoGastado };
+        }
+
+        return nueva;
+      }).catch(() => Observable.of(row));
     });
 
     return Observable.forkJoin(requests);
+  }
+
+  /** Total Contratos = suma exacta del modal de contratos (null si no hay) */
+  private getTotalContratos(idCentroCosto: number): Observable<number | null> {
+    return this.contratoService.getContratoByIdCentroCosto(idCentroCosto)
+      .map((contratos: Contrato[]) => {
+        if (!contratos || !contratos.length) {
+          return null;
+        }
+        return contratos.reduce((total, contrato) => {
+          const monto = Number(contrato.monto);
+          return total + (isNaN(monto) ? 0 : monto);
+        }, 0);
+      })
+      .catch(() => Observable.of(null));
+  }
+
+  /**
+   * Monto Gastado = Total pagos confirmados + Total pagos proyectados de /ViewCentroCosto
+   * (incluye la proyección de bolsa, excluye anulados). null si no hay movimientos.
+   */
+  private getMontoGastado(idCentroCosto: number): Observable<number | null> {
+    const lista = (obs: Observable<any>) => obs.catch(() => Observable.of([]));
+
+    return Observable.forkJoin(
+      lista(this.viewCentroCostoService.getViewCentroCostoByConfirmados(idCentroCosto)),
+      lista(this.viewCentroCostoService.getViewCentroCostoByPendientes(idCentroCosto))
+    ).map(([confirmados, pendientes]: any[]) => {
+      const movimientos = (confirmados || []).concat(pendientes || [])
+        .filter((m: any) => m && Number(m.estado) !== Number(environment.estadoEP.Anulado));
+
+      if (!movimientos.length) {
+        return null;
+      }
+
+      return movimientos.reduce((acc, m) => {
+        const monto = Number(m.monto);
+        return acc + (isNaN(monto) ? 0 : Math.abs(monto));
+      }, 0);
+    }).catch(() => Observable.of(null));
   }
 
   toggleItem(item: any) {

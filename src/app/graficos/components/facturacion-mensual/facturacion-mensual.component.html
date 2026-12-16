@@ -1,24 +1,59 @@
 <div class="bkPopUp">
   <div class="popUp">
-      <div class="row hb bb1">
-          <div class="col-8 h4">
-            Facturación Mensual
-          </div>
+    <div class="row hb bb1">
+      <div class="col-8 h4">
+        Facturación Mensual
       </div>
-      <div class="row p10">
-          <div class="col-8 col-md-offset-2">
-              <canvas id="lineFacturacionMensual"></canvas>
-          </div>
+    </div>
+
+    <!-- Resumen del año -->
+    <div class="kpis">
+      <div class="kpi">
+        <span class="kpi-marca" style="background-color: #008a17"></span>
+        <div>
+          <div class="kpi-label">Pagado</div>
+          <div class="kpi-valor">$ {{totalPagado | number:'1.0-0' | comatopoint}}</div>
+        </div>
       </div>
-      <div class="row p10">
-          <div class="col-8 col-md-offset-2">
-              <canvas id="lineFacturacionMensualAgnos"></canvas>
-          </div>
+      <div class="kpi">
+        <span class="kpi-marca" style="background-color: #257de0"></span>
+        <div>
+          <div class="kpi-label">Facturado por cobrar</div>
+          <div class="kpi-valor">$ {{totalFacturado | number:'1.0-0' | comatopoint}}</div>
+        </div>
       </div>
-      <div class="row">
-          <div class="col-md-offset-6 col-6">
-              <button class="btn btn-secondary" (click)="Cerrar()">Salir</button>
-          </div>
+      <div class="kpi">
+        <span class="kpi-marca" style="background-color: #f47230"></span>
+        <div>
+          <div class="kpi-label">Proyectado</div>
+          <div class="kpi-valor">$ {{totalProyectado | number:'1.0-0' | comatopoint}}</div>
+        </div>
       </div>
+      <div class="kpi kpi-total">
+        <div>
+          <div class="kpi-label">Total con proyectadas</div>
+          <div class="kpi-valor">$ {{totalPagado + totalFacturado + totalProyectado | number:'1.0-0' | comatopoint}}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grafico-card">
+      <div class="grafico-titulo">Facturación por mes según estado <span class="grafico-sub">(monto neto)</span></div>
+      <div class="grafico-contenedor">
+        <canvas #canvasMensual></canvas>
+      </div>
+    </div>
+
+    <div class="grafico-card">
+      <div class="grafico-titulo">Comparativo últimos 5 años <span class="grafico-sub">(monto neto, año actual destacado)</span></div>
+      <div class="grafico-contenedor">
+        <div class="cargando" *ngIf="cargandoAgnos">Cargando...</div>
+        <canvas #canvasAgnos></canvas>
+      </div>
+    </div>
+
+    <div class="flex-center">
+      <button class="btn btn-secondary" (click)="Cerrar()">Salir</button>
+    </div>
   </div>
 </div>

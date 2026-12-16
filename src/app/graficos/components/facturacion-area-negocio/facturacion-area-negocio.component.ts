@@ -1,98 +1,130 @@
-import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, ViewChild } from '@angular/core';
 import { ReporteVentas } from '../../../models/nestReportVentas';
 
-interface tablaResumenAgno {
-  mes: string,
-  registrosClientes: registroClientes[]
-}
-
-interface registroClientes {
-  facturas: number,
-  tipo: string,
-  cliente: string,
-  areaNegocio: string,
-  centroCosto: mCentroCosto,
-  glosa: string,
-  fechaEmision: string,
-  montoBruto: number,
-  estado: string
-}
-
-interface mCentroCosto {
-  nombre: string,
-  colorLetra: string,
-  colorFondo: string
-}
-
 declare var Chart;
+
+// Colores fijos por orden (validados para daltonismo hasta 3 categorías)
+const COLORES = ['#257de0', '#f47230', '#00b894'];
+const COLOR_OTROS = '#9c9c9c';
+const COLOR_TEXTO = '#666666';
 
 @Component({
   selector: 'app-facturacion-area-negocio',
   templateUrl: './facturacion-area-negocio.component.html',
   styleUrls: ['./facturacion-area-negocio.component.css']
 })
-export class FacturacionAreaNegocioComponent implements OnInit, OnChanges {
+export class FacturacionAreaNegocioComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   @Input() ResumenAgno: ReporteVentas[];
 
+  @Output() cerrar = new EventEmitter();
+
+  @ViewChild('canvas') canvas: ElementRef;
+
+  /** Mismo formato de antes ({ datasets, labels }) para app-tabla-resumen-graficos */
   data: any;
 
-  domElement: HTMLCanvasElement;
-
-  @Output() cerrar = new EventEmitter();
+  private chart: any;
+  private vistaLista = false;
 
   constructor() { }
 
-  ngOnInit() {
-    this.grafico()
+  ngAfterViewInit() {
+    this.vistaLista = true;
+    setTimeout(() => this.grafico());
   }
 
-  ngOnChanges(el: SimpleChanges) {
-    this.grafico()
-  }
-
-  onlyUnique(value, index, self) {
-    if (!value)
-      return false
-    return self.indexOf(value) === index
-  }
-
-  grafico() {
-    // console.log(this.ResumenAgno);
-
-    this.domElement = <HTMLCanvasElement>document.getElementById('pieAreaNegocio');
-    let ctx = this.domElement.getContext('2d');
-    this.data = this.dataChart(this.ResumenAgno)
-    var myPieChart = new Chart(ctx, {
-      type: 'pie',
-      data: this.dataChart(this.ResumenAgno)
-    });
-  }
-
-  dataChart(arr: ReporteVentas[]) {
-    // console.log(arr);
-    let areaNegocio: string[];
-    areaNegocio = arr.map(el => el.nombreAreaNegocio).filter(this.onlyUnique)
-    console.log(areaNegocio);
-
-    return {
-      datasets: [{
-        data: areaNegocio.map(area => Math.round(arr.filter(el => el.nombreAreaNegocio == area).reduce((acc, el) => acc + el.monto / 1.19, 0))),
-        backgroundColor: areaNegocio.map(area => this.genRandomColor())
-      }],
-      labels: areaNegocio
+  ngOnChanges(cambio: SimpleChanges) {
+    if (this.vistaLista && cambio.ResumenAgno) {
+      this.grafico();
     }
   }
 
-  genRandomColor(): string {
-    let r = Math.floor(Math.random() * (255 - 0)) + 0;
-    let g = Math.floor(Math.random() * (255 - 0)) + 0;
-    let b = Math.floor(Math.random() * (255 - 0)) + 0;
-    return `rgba(${r}, ${g}, ${b}, 0.6)`
+  ngOnDestroy() {
+    if (this.chart) { this.chart.destroy(); }
+  }
+
+  private neto(el: any): number {
+    const monto = Number(el.monto) || 0;
+    return Number(el.tipo) === 5 ? monto / 1.19 : monto;
+  }
+
+  grafico() {
+    if (!this.canvas || !this.ResumenAgno) { return; }
+
+    // Agrupar por área y ordenar de mayor a menor
+    const totales = {};
+    this.ResumenAgno.forEach(el => {
+      const area = el.nombreAreaNegocio || 'Sin área';
+      totales[area] = (totales[area] || 0) + this.neto(el);
+    });
+    let filas = Object.keys(totales)
+      .map(area => ({ label: area, valor: Math.round(totales[area]) }))
+      .sort((a, b) => b.valor - a.valor);
+
+    // Más de 3 áreas: el resto va a "Otras"
+    if (filas.length > COLORES.length) {
+      const resto = filas.slice(COLORES.length - 1);
+      filas = filas.slice(0, COLORES.length - 1)
+        .concat([{ label: 'Otras', valor: resto.reduce((acc, f) => acc + f.valor, 0) }]);
+    }
+
+    const colores = filas.map((f, i) => f.label === 'Otras' ? COLOR_OTROS : COLORES[i]);
+
+    this.data = {
+      datasets: [{ data: filas.map(f => f.valor), backgroundColor: colores }],
+      labels: filas.map(f => f.label)
+    };
+
+    if (this.chart) { this.chart.destroy(); }
+    this.chart = new Chart(this.canvas.nativeElement.getContext('2d'), {
+      type: 'doughnut',
+      data: {
+        labels: this.data.labels,
+        datasets: [{
+          data: this.data.datasets[0].data,
+          backgroundColor: colores,
+          hoverBackgroundColor: colores,
+          borderColor: '#ffffff',
+          borderWidth: 2
+        }]
+      },
+      options: opcionesDona()
+    });
   }
 
   Cerrar() {
-    this.cerrar.emit({})
+    this.cerrar.emit({});
   }
 
+}
+
+/** Opciones de dona compartidas (Chart.js 2.x) */
+function opcionesDona() {
+  const pesos = (v: number) => '$ ' + Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    cutoutPercentage: 60,
+    animation: { duration: 400 },
+    legend: {
+      position: 'right',
+      labels: { boxWidth: 12, fontColor: COLOR_TEXTO, fontSize: 12, padding: 14 }
+    },
+    tooltips: {
+      backgroundColor: 'rgba(33, 33, 33, 0.92)',
+      bodyFontSize: 12,
+      xPadding: 10,
+      yPadding: 10,
+      callbacks: {
+        label: (item, data) => {
+          const valores: number[] = data.datasets[item.datasetIndex].data;
+          const total = valores.reduce((a, b) => a + Number(b), 0);
+          const valor = Number(valores[item.index]);
+          const pct = total ? (valor * 100 / total).toFixed(1).replace('.', ',') : '0';
+          return ' ' + data.labels[item.index] + ': ' + pesos(valor) + ' (' + pct + '%)';
+        }
+      }
+    }
+  };
 }

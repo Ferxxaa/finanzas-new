@@ -1,10 +1,10 @@
 .popUp {
     font-size: 12px;
     overflow: hidden;
-    max-height: 85%;
+    max-height: 90%;
     overflow-y: auto;
-    width: 1200px;
-    max-width: 1400px;
+    width: 80%;
+    max-width: 1200px;
     padding-top: 0px;
 }
 
@@ -25,31 +25,284 @@
     background-color: #a5a5a5;
 }
 
-.hb{
+.hb {
     background-color: #555555;
     color: white;
     padding: 5px 0px;
 }
 
-.p10{
-    padding: 10px;
+.bb1 {
+    border-bottom: 1px solid #ccc;
 }
 
-/* .grid{
+.cuerpo {
+    padding: 16px 20px 0;
+}
+
+/* ---------- Encabezado ---------- */
+
+.top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.segmentado {
+    display: inline-flex;
+    border: 1px solid #555555;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.segmentado button {
+    border: none;
+    background: #ffffff;
+    color: #555555;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.segmentado button + button {
+    border-left: 1px solid #555555;
+}
+
+.segmentado button.activo {
+    background: #555555;
+    color: #ffffff;
+}
+
+.total {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.total-label {
+    color: #666666;
+}
+
+.total-valor {
+    font-size: 22px;
+    font-weight: bold;
+    color: #191919;
+}
+
+/* ---------- Tarjetas ---------- */
+
+.grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-} */
+    gap: 14px;
+    margin-bottom: 14px;
+}
 
-.grid{
+.card {
+    border: 1px solid #e6e6e6;
+    border-radius: 6px;
+    padding: 14px 16px;
+    background: #ffffff;
+}
+
+.card-titulo {
+    font-size: 14px;
+    font-weight: bold;
+    color: #191919;
+    margin-bottom: 12px;
+}
+
+.sub {
+    font-weight: normal;
+    font-size: 12px;
+    color: #666666;
+}
+
+/* ---------- Área de negocio ---------- */
+
+
+
+.lista .item {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 0;
+    border-bottom: 1px solid #f0f0f0;
+}
+
+.lista .item:last-child {
+    border-bottom: none;
+}
+
+.swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    flex: none;
+}
+
+.item-nombre {
+    flex: 1;
+    color: #191919;
+}
+
+.item-monto {
+    color: #191919;
+    font-weight: bold;
+}
+
+.item-pct {
+    width: 52px;
+    text-align: right;
+    color: #666666;
+}
+
+
+
+
+
+
+
+/* ---------- Donas ---------- */
+
+.dona-fila {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+
+.dona-fila .lista {
+    flex: 1;
+    min-width: 0;
+}
+
+.dona-fila-grande {
+    align-items: flex-start;
+}
+
+.dona {
+    position: relative;
+    flex: none;
+}
+
+.dona-chica {
+    width: 150px;
+    height: 150px;
+}
+
+.dona-grande {
+    width: 280px;
+    height: 280px;
+    position: sticky;
+    top: 0;
+}
+
+.dona-centro {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    pointer-events: none;
+    text-align: center;
+}
+
+.dona-centro-valor {
+    font-size: 15px;
+    font-weight: bold;
+    color: #191919;
+}
+
+.dona-grande .dona-centro-valor {
+    font-size: 26px;
+}
+
+.dona-centro-label {
+    color: #666666;
+    font-size: 11px;
+}
+
+/* ---------- Centros de costo ---------- */
+
+.tabla-centros {
+    flex: 1;
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.tabla-centros th {
+    background-color: #0070c0;
+    color: #ffffff;
+    padding: 6px 8px;
+    font-weight: bold;
+    position: sticky;
+    top: 0;
+}
+
+.tabla-centros td {
+    padding: 5px 8px;
+    border-bottom: 1px solid #f0f0f0;
+    color: #191919;
+}
+
+.tabla-centros tfoot td {
+    font-weight: bold;
+    background: #eeeeee;
+    border-bottom: none;
+}
+
+
+.col-monto {
+    width: 16%;
+}
+
+.col-pct {
+    width: 8%;
+}
+
+.chip {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-weight: bold;
+    background: #eeeeee;
+    white-space: nowrap;
+}
+
+
+
+.right {
+    text-align: right;
+}
+
+.pct {
+    color: #666666;
+}
+
+.vacio {
+    text-align: center;
+    color: #666666;
+    padding: 16px;
+}
+
+.flex-center {
+    display: flex;
     justify-content: center;
+    padding: 16px 0;
 }
 
-.grid>*{
-    width: 50%;
-}
+@media (max-width: 900px) {
+    .grid {
+        grid-template-columns: 1fr;
+    }
 
-.mtop{
-    margin-top: 10px;
+    .dona-fila-grande {
+        flex-direction: column;
+        align-items: center;
+    }
 }

@@ -1,30 +1,119 @@
 <div class="bkPopUp">
   <div class="popUp">
-      <div class="row hb bb1">
-          <div class="col-8 h4">
-              Gráficos informe de ventas
-          </div>
+    <div class="row hb bb1">
+      <div class="col-8 h4">
+        Gráficos informe de ventas
       </div>
-      <!-- <div class="row p10"> -->
-          <!-- <div class="col-6"> class="grid"-->
-            <div >
-
-              <app-facturacion-area-negocio [ResumenAgno]="ResumenAgno"></app-facturacion-area-negocio>
-              <app-facturacion-centro-costo [ResumenAgno]="ResumenAgno"></app-facturacion-centro-costo>
-              <app-compra-tipo-facturacion [ResumenAgno]="ResumenAgno"></app-compra-tipo-facturacion>
-            </div>
-          <!-- </div>
-          <div class="col-6"> -->
-          <!-- </div> -->
-        <!-- </div>
-        <div class="row"> -->
-          <!-- <div class="col-6 col-md-offset-3"> -->
-          <!-- </div> -->
-        <!-- </div> -->
-        <div class="row mtop">
-            <div class="col-md-offset-6 col-6">
-                <button class="btn btn-secondary" (click)="Cerrar()">Salir</button>
-            </div>
-        </div>
     </div>
+
+    <div class="cuerpo">
+
+      <!-- Encabezado: filtro + total -->
+      <div class="top">
+        <div class="segmentado">
+          <button type="button" [class.activo]="!incluirProyectadas" (click)="setProyectadas(false)">Facturado</button>
+          <button type="button" [class.activo]="incluirProyectadas" (click)="setProyectadas(true)">Facturado + Proyectado</button>
+        </div>
+        <div class="total">
+          <span class="total-label">Total neto · {{cantidad}} registros</span>
+          <span class="total-valor">$ {{total | number:'1.0-0' | comatopoint}}</span>
+        </div>
+      </div>
+
+      <div class="grid">
+
+        <!-- Área de negocio -->
+        <div class="card">
+          <div class="card-titulo">Por área de negocio</div>
+          <div class="dona-fila">
+            <div class="dona dona-chica">
+              <canvas #donaArea></canvas>
+              <div class="dona-centro">
+                <span class="dona-centro-valor">{{enMillones(total)}}</span>
+                <span class="dona-centro-label">neto</span>
+              </div>
+            </div>
+            <div class="lista">
+              <div class="item" *ngFor="let a of areas">
+                <span class="swatch" [style.background-color]="a.color"></span>
+                <span class="item-nombre">{{a.nombre}}</span>
+                <span class="item-monto">$ {{a.monto | number:'1.0-0' | comatopoint}}</span>
+                <span class="item-pct">{{a.pct | number:'1.0-1' | comatopoint}}%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tipo de factura -->
+        <div class="card">
+          <div class="card-titulo">Por tipo de factura</div>
+          <div class="dona-fila">
+            <div class="dona dona-chica">
+              <canvas #donaTipo></canvas>
+              <div class="dona-centro">
+                <span class="dona-centro-valor">{{tipos[0]?.pct | number:'1.0-0'}}%</span>
+                <span class="dona-centro-label">afectas</span>
+              </div>
+            </div>
+            <div class="lista">
+              <div class="item" *ngFor="let t of tipos">
+                <span class="swatch" [style.background-color]="t.color"></span>
+                <span class="item-nombre">{{t.nombre}}</span>
+                <span class="item-monto">$ {{t.monto | number:'1.0-0' | comatopoint}}</span>
+                <span class="item-pct">{{t.pct | number:'1.0-1' | comatopoint}}%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Centros de costo -->
+      <div class="card">
+        <div class="card-titulo">Por centro de costo <span class="sub">de mayor a menor</span></div>
+        <div class="dona-fila dona-fila-grande">
+          <div class="dona dona-grande">
+            <canvas #donaCentro></canvas>
+            <div class="dona-centro">
+              <span class="dona-centro-valor">{{centros.length}}</span>
+              <span class="dona-centro-label">centros de costo</span>
+            </div>
+          </div>
+          <table class="tabla-centros">
+            <thead>
+              <tr>
+                <th>Centro de costo</th>
+                <th class="right col-monto">Monto neto</th>
+                <th class="right col-pct">%</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let c of centros">
+                <td>
+                  <span class="chip" [style.color]="c.letras" [style.background-color]="c.fondo">{{c.nombre}}</span>
+                </td>
+                <td class="right">$ {{c.monto | number:'1.0-0' | comatopoint}}</td>
+                <td class="right pct">{{c.pct | number:'1.0-1' | comatopoint}}%</td>
+              </tr>
+              <tr *ngIf="!centros.length">
+                <td colspan="3" class="vacio">Sin datos</td>
+              </tr>
+            </tbody>
+            <tfoot *ngIf="centros.length">
+              <tr>
+                <td>Total</td>
+                <td class="right">$ {{total | number:'1.0-0' | comatopoint}}</td>
+                <td class="right">100%</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="flex-center">
+      <button class="btn btn-secondary" (click)="Cerrar()">Salir</button>
+    </div>
+  </div>
 </div>

@@ -1,97 +1,141 @@
-import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, ViewChild } from '@angular/core';
 import { ReporteVentas } from '../../../models/nestReportVentas';
 
-interface tablaResumenAgno {
-  mes: string,
-  registrosClientes: registroClientes[]
-}
-
-interface registroClientes {
-  facturas: number,
-  tipo: string,
-  cliente: string,
-  areaNegocio: string,
-  centroCosto: mCentroCosto,
-  glosa: string,
-  fechaEmision: string,
-  montoBruto: number,
-  estado: string
-}
-
-interface mCentroCosto {
-  nombre: string,
-  colorLetra: string,
-  colorFondo: string
-}
-
 declare var Chart;
+
+const COLOR_BARRA = '#257de0';
+const COLOR_TEXTO = '#666666';
+const COLOR_GRILLA = 'rgba(0, 0, 0, 0.06)';
+const ALTO_FILA = 30;   // px por centro de costo
+const ALTO_MINIMO = 220;
 
 @Component({
   selector: 'app-facturacion-centro-costo',
   templateUrl: './facturacion-centro-costo.component.html',
   styleUrls: ['./facturacion-centro-costo.component.css']
 })
-export class FacturacionCentroCostoComponent implements OnInit, OnChanges {
+export class FacturacionCentroCostoComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   @Input() ResumenAgno: ReporteVentas[];
 
+  @Output() cerrar = new EventEmitter();
+
+  @ViewChild('canvas') canvas: ElementRef;
+
+  /** Mismo formato de antes ({ datasets, labels }) para app-tabla-resumen-graficos */
   data: any;
 
-  domElement: HTMLCanvasElement;
+  alto = ALTO_MINIMO;
 
-  @Output() cerrar = new EventEmitter();
+  private chart: any;
+  private vistaLista = false;
 
   constructor() { }
 
-  ngOnInit() {
-    this.grafico()
+  ngAfterViewInit() {
+    this.vistaLista = true;
+    setTimeout(() => this.grafico());
   }
 
-  ngOnChanges(el: SimpleChanges) {
-    this.grafico()
-  }
-
-  onlyUnique(value, index, self) {
-    return self.indexOf(value) === index
-  }
-
-  grafico() {
-    // console.log(this.ResumenAgno);
-
-    this.domElement = <HTMLCanvasElement>document.getElementById('pieCentroCosto');
-    let ctx = this.domElement.getContext('2d');
-    this.data = this.dataChart(this.ResumenAgno)
-    var myPieChart = new Chart(ctx, {
-      type: 'pie',
-      data: this.dataChart(this.ResumenAgno)
-    });
-  }
-
-  dataChart(arr: ReporteVentas[]) {
-    // console.log(arr);
-    let centroCosto: string[];
-    centroCosto = arr.map(el => el.nombreCentroCosto).filter(this.onlyUnique)//arr.reduce((acc, el) => acc.concat(el.registrosClientes.map(registro => registro.centroCosto.nombre)), []).filter(this.onlyUnique)
-
-    // console.log(centroCosto);
-
-    return {
-      datasets: [{
-        data: centroCosto.map(centro => Math.round(arr.filter(el => el.nombreCentroCosto == centro).reduce((acc, el) => acc + el.monto / 1.19, 0))),
-        backgroundColor: centroCosto.map(area => this.genRandomColor())
-      }],
-      labels: centroCosto
+  ngOnChanges(cambio: SimpleChanges) {
+    if (this.vistaLista && cambio.ResumenAgno) {
+      this.grafico();
     }
   }
 
-  genRandomColor(): string {
-    let r = Math.floor(Math.random() * (255 - 0)) + 0;
-    let g = Math.floor(Math.random() * (255 - 0)) + 0;
-    let b = Math.floor(Math.random() * (255 - 0)) + 0;
-    return `rgba(${r}, ${g}, ${b}, 0.6)`
+  ngOnDestroy() {
+    if (this.chart) { this.chart.destroy(); }
+  }
+
+  private neto(el: any): number {
+    const monto = Number(el.monto) || 0;
+    return Number(el.tipo) === 5 ? monto / 1.19 : monto;
+  }
+
+  grafico() {
+    if (!this.canvas || !this.ResumenAgno) { return; }
+
+    // Agrupar por centro de costo y ordenar de mayor a menor
+    const totales = {};
+    this.ResumenAgno.forEach(el => {
+      const centro = (el.nombreCentroCosto || 'Sin centro de costo').trim();
+      totales[centro] = (totales[centro] || 0) + this.neto(el);
+    });
+    const filas = Object.keys(totales)
+      .map(centro => ({ label: centro, valor: Math.round(totales[centro]) }))
+      .filter(f => f.valor !== 0)
+      .sort((a, b) => b.valor - a.valor);
+
+    this.data = {
+      datasets: [{ data: filas.map(f => f.valor), backgroundColor: filas.map(() => COLOR_BARRA) }],
+      labels: filas.map(f => f.label)
+    };
+
+    // El alto crece con la cantidad de centros para que no se apreten las barras
+    this.alto = Math.max(ALTO_MINIMO, filas.length * ALTO_FILA + 60);
+
+    const total = filas.reduce((acc, f) => acc + f.valor, 0);
+    const pesos = (v: number) => '$ ' + Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+    if (this.chart) { this.chart.destroy(); }
+
+    // Esperar a que Angular aplique el nuevo alto antes de dibujar
+    setTimeout(() => {
+      this.chart = new Chart(this.canvas.nativeElement.getContext('2d'), {
+        type: 'horizontalBar',
+        data: {
+          labels: this.data.labels,
+          datasets: [{
+            label: 'Monto neto',
+            data: this.data.datasets[0].data,
+            backgroundColor: COLOR_BARRA,
+            hoverBackgroundColor: '#1a63b8',
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 400 },
+          legend: { display: false },
+          tooltips: {
+            backgroundColor: 'rgba(33, 33, 33, 0.92)',
+            bodyFontSize: 12,
+            xPadding: 10,
+            yPadding: 10,
+            callbacks: {
+              label: (item) => {
+                const valor = Number(item.xLabel);
+                const pct = total ? (valor * 100 / total).toFixed(1).replace('.', ',') : '0';
+                return ' ' + pesos(valor) + ' (' + pct + '%)';
+              }
+            }
+          },
+          scales: {
+            xAxes: [{
+              gridLines: { color: COLOR_GRILLA, zeroLineColor: 'rgba(0, 0, 0, 0.2)', drawBorder: false },
+              ticks: {
+                beginAtZero: true,
+                fontColor: COLOR_TEXTO,
+                fontSize: 11,
+                maxTicksLimit: 6,
+                callback: (value) => 'MM$ ' + Math.round(Number(value) / 1000000).toLocaleString('es-CL')
+              }
+            }],
+            yAxes: [{
+              barPercentage: 0.7,
+              categoryPercentage: 0.9,
+              gridLines: { display: false },
+              ticks: { fontColor: '#191919', fontSize: 12 }
+            }]
+          }
+        }
+      });
+    });
   }
 
   Cerrar() {
-    this.cerrar.emit({})
+    this.cerrar.emit({});
   }
 
 }

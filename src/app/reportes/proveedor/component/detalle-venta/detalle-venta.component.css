@@ -1,4 +1,4 @@
-thead tr th{
+thead tr th {
     position: sticky;
     top: 0;
 }
@@ -30,27 +30,51 @@ thead tr th{
     background-color: #a5a5a5;
 }
 
-.hb{
+.hb {
     background-color: #555555;
     color: white;
     padding: 5px 0px;
 }
 
-.center{
+.center {
     text-align: center;
     font-weight: bold;
 }
 
-th{
+.right {
+    text-align: right;
+}
+
+th {
     background-color: #0070c0;
     color: white;
     text-transform: capitalize !important;
 }
 
-.bb1{
+.bb1 {
     border-bottom: 1px solid #ccc;
 }
 
-.p10{
+.p10 {
     padding: 10px;
+}
+
+.marca {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    margin-right: 6px;
+    vertical-align: middle;
+}
+
+.fila-total td {
+    font-weight: bold;
+    background-color: #eeeeee;
+}
+
+.flex-center {
+    display: flex;
+    justify-content: center;
+    padding: 6px 0 16px;
 }

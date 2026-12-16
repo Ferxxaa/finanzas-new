@@ -67,9 +67,19 @@ export class FacturasEmitidasAgnoComponent implements OnInit, OnChanges {
     return el.estado == 4;
   }
 
-  /** Va en su mes: tiene factura o ya está pagada */
+  /** Estados válidos para el reporte (igual que antes: 1..3 pendientes, 4 pagado) */
+  private esVigente(el: ReporteVentas): boolean {
+    return el.estado < 4;
+  }
+
+  /** Va en su mes: ya está pagada, o tiene factura y sigue vigente */
   esDelMes(el: ReporteVentas): boolean {
-    return this.tieneFactura(el) || this.esPagada(el);
+    return this.esPagada(el) || (this.tieneFactura(el) && this.esVigente(el));
+  }
+
+  /** Proyectada: sin factura y vigente (sin pagar) */
+  esProyectada(el: ReporteVentas): boolean {
+    return !this.tieneFactura(el) && this.esVigente(el);
   }
 
   /** Texto del estado para las filas del mes */
@@ -90,7 +100,7 @@ export class FacturasEmitidasAgnoComponent implements OnInit, OnChanges {
       return [];
     return resumen
       .reduce((acc, el) => acc.concat([...(el.reporteVentas || [])]), [])
-      .filter(el => !this.esDelMes(el));
+      .filter(el => this.esProyectada(el));
   }
 
   // Se mantiene por compatibilidad

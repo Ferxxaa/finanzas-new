@@ -5,56 +5,37 @@
                 Detalle de venta anual
             </div>
         </div>
-        <div class="row p10">
-            <table class="table table-bordered table-striped table-hover no-footer principal">
+        <div class="p10">
+            <table class="table table-bordered table-hover no-footer principal">
                 <thead>
                     <tr>
-                        <th>Tipo de Factura</th>
-                        <th>N° Facturas</th>
-                        <th>Monto Neto</th>
-                        <th>IVA</th>
-                        <th>Monto Bruto</th>
+                        <th>Estado</th>
+                        <th class="right">N° Registros</th>
+                        <th class="right">Afectas</th>
+                        <th class="right">Exentas</th>
+                        <th class="right">Monto Neto</th>
+                        <th class="right">IVA</th>
+                        <th class="right">Monto Bruto</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr *ngFor="let resumen of data">
-                        <td>{{resumen.tipo}}</td>
-                        <td>{{resumen.facturas}}</td>
-                        <td>$
-                            {{resumen.montoNeto | number:'1.0-0' | comatopoint}}</td>
+                    <tr *ngFor="let fila of filas" [ngClass]="{'fila-total': fila.esTotal}">
                         <td>
-                            $
-                            <span *ngIf="resumen.tipo == 'Facturas Afectas'">
-                                {{resumen.montoNeto * .19 | number:'1.0-0' | comatopoint}}
-                            </span>
-                            <span *ngIf="resumen.tipo != 'Facturas Afectas'">
-                                {{0}}
-                            </span>
+                            <span *ngIf="fila.color" class="marca" [style.background-color]="fila.color"></span>
+                            {{fila.estado}}
                         </td>
-                        <td>
-                            $
-                            <span *ngIf="resumen.tipo == 'Facturas Afectas'">
-                                {{resumen.montoNeto + (resumen.montoNeto * .19) | number:'1.0-0' | comatopoint}}
-                            </span>
-                            <span *ngIf="resumen.tipo != 'Facturas Afectas'">
-                                {{resumen.montoNeto | number:'1.0-0' | comatopoint}}
-                            </span>
-                        </td>
-                    </tr>
-                    <tr class="bold">
-                        <td>Total Ventas</td>
-                        <td></td>
-                        <td>$ {{totalNeto() | number:'1.0-0' | comatopoint}}</td>
-                        <td>$ {{totalIVA() | number:'1.0-0' | comatopoint}}</td>
-                        <td>$ {{totalBruto() | number:'1.0-0' | comatopoint}}</td>
+                        <td class="right">{{fila.facturas}}</td>
+                        <td class="right">{{fila.afectas}}</td>
+                        <td class="right">{{fila.exentas}}</td>
+                        <td class="right">$ {{fila.montoNeto | number:'1.0-0' | comatopoint}}</td>
+                        <td class="right">$ {{fila.iva | number:'1.0-0' | comatopoint}}</td>
+                        <td class="right">$ {{fila.montoBruto | number:'1.0-0' | comatopoint}}</td>
                     </tr>
                 </tbody>
             </table>
         </div>
-        <div class="row">
-            <div class="col-md-offset-6 col-6">
-                <button class="btn btn-secondary" (click)="Cerrar()">Salir</button>
-            </div>
+        <div class="flex-center">
+            <button class="btn btn-secondary" (click)="Cerrar()">Salir</button>
         </div>
     </div>
 </div>
