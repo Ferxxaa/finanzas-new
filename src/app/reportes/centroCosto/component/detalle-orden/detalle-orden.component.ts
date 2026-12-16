@@ -3,6 +3,9 @@ import { Observable } from 'rxjs';
 import { sOrdenComra } from '../../../../services/sOrdenComra.service';
 import { ReporteDetalleTipoGastoEntity } from '../../../../models/reporteCentroCosto';
 import { ReporteCentroCostoService } from '../../../../services/Nest/reporteCentroCostoConsolidado.service';
+import { viewReportCentroCostoService } from '../../../../services/sViewReportCentroCosto.service';
+import { viewCentroCostoService } from '../../../../services/sViewCentroCosto.service';
+import { ResumenTipoGastoService } from '../../../../services/resumen-tipo-gasto.service';
 import { etiquetaGastoService } from '../../../../services/sEtiquetaGasto.service';
 import 'rxjs/add/observable/of';
 import 'rxjs/add/operator/map';
@@ -13,7 +16,10 @@ import 'rxjs/add/operator/shareReplay';
   templateUrl: './detalle-orden.component.html',
   styleUrls: ['./detalle-orden.component.css'],
   providers: [
-    ReporteCentroCostoService
+    ReporteCentroCostoService,
+    viewReportCentroCostoService,
+    viewCentroCostoService,
+    ResumenTipoGastoService
   ]
 })
 export class DetalleOrdenComponent implements OnInit {
@@ -35,7 +41,8 @@ export class DetalleOrdenComponent implements OnInit {
   constructor(
     private OrdenCompra: sOrdenComra,
     private etiquetaGastoService: etiquetaGastoService,
-    private ReporteCentroCostoService: ReporteCentroCostoService
+    private ReporteCentroCostoService: ReporteCentroCostoService,
+    private resumenTipoGastoService: ResumenTipoGastoService
   ) {
     this.tiposGasto$ = null;
     this.graph = false;
@@ -47,7 +54,18 @@ export class DetalleOrdenComponent implements OnInit {
       return;
     }
 
-    this.tiposGasto$ = this.ReporteCentroCostoService.getReporteTipoGasto(this.idCentroCosto);
+    // Misma lógica que el "Resumen de tipos de costo" de /ViewCentroCosto (incluye cajas chicas y SIN CLASIFICAR)
+    this.tiposGasto$ = this.resumenTipoGastoService.getResumen(this.idCentroCosto)
+      .map(({ tipos, subTipos }) => tipos
+        // las bolsas en $0 no se muestran
+        .filter(t => !this.resumenTipoGastoService.esBolsa(t) || Math.round(this.num(t.monto)) !== 0)
+        .map(t => ({
+          ...t,
+          totalTipoGasto: this.num(t.monto),
+          detalleSubTipoGasto: subTipos
+            .filter(s => String(s.idTipoGasto) === String(t.idTipoGasto))
+            .map(s => ({ ...s, totalSubTipoGasto: this.num(s.monto) }))
+        })) as any);
   }
 
   cargarEtiquetas() {
