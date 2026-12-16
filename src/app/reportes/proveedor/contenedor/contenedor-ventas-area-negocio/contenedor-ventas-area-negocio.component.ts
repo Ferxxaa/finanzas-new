@@ -1,5 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { Observable } from 'rxjs';
+import 'rxjs/add/operator/map';
 import { environment } from '../../../../../environments/environment';
 import { AreaNegocio } from '../../../../models/nestAreaNegocio';
 import { ReportResultadoAreaNegocioByYear } from '../../../../models/nestResultadoAreaNegocio';
@@ -117,12 +118,22 @@ export class ContenedorVentasAreaNegocioComponent implements OnInit {
     this.areaNegocioService.getAreasNegocio().subscribe(res => {
       this.areaNegocioList = res;
       this.areaNegocio = res[0].idAreaNegocio;
-      this.resultadoAreaNegocio$ = this.resultadoAreaNegocioService.getResultadoByAreaNegocio(this.areaNegocio);
+      this.getData();
     })
   }
 
   getData() {
-    this.resultadoAreaNegocio$ = this.resultadoAreaNegocioService.getResultadoByAreaNegocio(this.areaNegocio);
+    this.resultadoAreaNegocio$ = this.resultadoAreaNegocioService.getResultadoByAreaNegocio(this.areaNegocio)
+      .map(res => this.ordenarPorAgnoDesc(res));
+  }
+
+  /** Ordena de año más nuevo a más antiguo (2027, 2026, ...) */
+  private ordenarPorAgnoDesc(res: ReportResultadoAreaNegocioByYear[]): ReportResultadoAreaNegocioByYear[] {
+    if (!res || !res.length) {
+      return res;
+    }
+    const agno = (el: any): number => Number(el.agno || el.year || el.anio || el.año || 0);
+    return [...res].sort((a, b) => agno(b) - agno(a));
   }
 
   // getData() {
