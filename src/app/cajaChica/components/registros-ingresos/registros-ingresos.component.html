@@ -37,7 +37,9 @@
       <!-- Header -->
       <div class="ri-row ri-head">
         <div></div>
+        <div>Fecha</div>
         <div>Movimiento</div>
+        <div class="ri-adj-head">Adjunto</div>
         <div class="ri-cc-head">Centro de costo</div>
         <div class="ri-num">Monto</div>
         <div class="ri-num">Saldo</div>
@@ -54,12 +56,13 @@
             <mat-icon>{{ esIngreso(cajaChica) ? 'arrow_downward' : 'arrow_upward' }}</mat-icon>
           </div>
 
-          <!-- Descripción + detalle -->
-          <div class="ri-main">
-            <div class="ri-desc" [title]="cajaChica.descripcion">{{ cajaChica.descripcion }}</div>
-            <div class="ri-meta">
-              <span class="ri-fecha">{{ cajaChica.fechaCreacion | date:'dd/MM/yy':'UTC' }}</span>
+          <!-- Fecha -->
+          <div class="ri-fecha">{{ cajaChica.fechaCreacion | date:'dd/MM/yy':'UTC' }}</div>
 
+          <!-- Descripción + tags -->
+          <div class="ri-main">
+            <div class="ri-desc" [title]="cajaChica.descripcion || ''">{{ cajaChica.descripcion || 'Sin descripción' }}</div>
+            <div class="ri-meta">
               <span class="ri-tag ri-tag-rendicion" *ngIf="!esIngreso(cajaChica)">Rendición</span>
 
               <span class="ri-tag ri-tag-etiqueta" *ngIf="getNombreEtiquetaCajaChica(cajaChica)">
@@ -69,12 +72,15 @@
               <span class="ri-tag ri-tag-pendiente" *ngIf="cajaChica.estado == 1 && cajaChica.tipo == 1">
                 Por aprobar
               </span>
-
-              <a class="ri-adjunto" href="{{ url + cajaChica.nombreAdjunto }}" target="_blank"
-                *ngIf="cajaChica.nombreAdjunto">
-                <mat-icon>attach_file</mat-icon> Adjunto
-              </a>
             </div>
+          </div>
+
+          <!-- Adjunto -->
+          <div class="ri-adj">
+            <a class="ri-adjunto" href="{{ url + cajaChica.nombreAdjunto }}" target="_blank"
+              *ngIf="cajaChica.nombreAdjunto" [title]="cajaChica.nombreAdjunto">
+              <mat-icon>attach_file</mat-icon> Ver
+            </a>
           </div>
 
           <!-- Centro de costo (celda completa con color) -->
