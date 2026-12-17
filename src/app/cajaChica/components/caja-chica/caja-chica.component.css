@@ -1,11 +1,223 @@
+/************** Espaciado **************
+  Separación entre cards: 20px
+  Padding interno de los cards: 20px
+  Alto del header de cada card: 48px
+****************************************/
+
+/************** Página ************/
+.cc-page {
+    padding: 20px 24px 32px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.cc-page-header {
+    display: flex;
+    align-items: baseline;
+    margin-bottom: 16px;
+}
+
+.cc-page-title {
+    margin: 0 12px 0 0;
+    font-weight: 700;
+    color: #333333;
+}
+
+.cc-page-subtitle {
+    font-size: 13px;
+    color: #888888;
+}
+
+/************** Grilla ************/
+.cc-row {
+    margin-left: -10px;
+    margin-right: -10px;
+}
+
+.cc-row > [class*="col-"] {
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+/* Columnas del mismo alto */
+.cc-col {
+    display: flex;
+    flex-direction: column;
+}
+
+.cc-col > .cc-card {
+    flex: 1;
+}
+
+.cc-side > .cc-grow {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.cc-side > .cc-grow ::ng-deep section.widget {
+    flex: 1;
+}
+
+/************** Cards (propias y de los hijos) ************/
+/* padding 0: el tema global le pone padding al .widget y eso dejaba el header "adentro" */
+.cc-page ::ng-deep section.widget {
+    background: #ffffff;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.10);
+    padding: 0 !important;
+    margin: 0 0 20px 0 !important;
+    display: flex;
+    flex-direction: column;
+}
+
+.cc-page ::ng-deep section.widget > header {
+    background-color: #555555;
+    min-height: 48px;
+    padding: 0 20px !important;
+    margin: 0 !important;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: 0;
+}
+
+.cc-page ::ng-deep section.widget > header h4 {
+    color: #ffffff;
+    margin: 0;
+    font-size: 17px;
+    line-height: 48px;
+}
+
+.cc-page ::ng-deep section.widget > .widget-body {
+    padding: 16px 20px 20px !important;
+    margin: 0 !important;
+    flex: 1;
+}
+
+/************** Formulario ************/
+.cc-card .widget-body {
+    display: flex;
+    flex-direction: column;
+}
+
+.cc-form {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+.cc-section-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: #3f51b5;
+    margin: 4px 0 2px;
+}
+
+.cc-section-title:not(:first-child) {
+    margin-top: 14px;
+}
+
+.cc-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-column-gap: 24px;
+    grid-row-gap: 0;
+}
+
+.cc-grid .mat-form-field {
+    width: 100%;
+}
+
+.cc-monto input {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+/* Descripción: crece y ocupa el espacio que sobra del card */
+.cc-detalle {
+    flex: 1;
+    display: flex;
+    margin-top: 8px;
+    min-height: 90px;
+}
+
+.cc-textarea {
+    flex: 1;
+    width: 100%;
+    min-height: 90px;
+    resize: none;
+    border: 1px solid #dddddd;
+    border-radius: 4px;
+    padding: 10px 12px;
+    font-family: inherit;
+    font-size: 14px;
+    color: #333333;
+    background: #fcfcfc;
+    outline: none;
+    box-sizing: border-box;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.cc-textarea:focus {
+    border-color: #3f51b5;
+    background: #ffffff;
+    box-shadow: 0 0 0 2px rgba(63, 81, 181, 0.15);
+}
+
+.cc-textarea::placeholder {
+    color: #9e9e9e;
+}
+
+/* Botones abajo, alineados con el fondo del resumen */
+.cc-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid #eeeeee;
+}
+
+.cc-actions button {
+    min-width: 130px;
+    margin-left: 12px;
+}
+
+/************** Estado vacío ************/
+.cc-empty {
+    border: 2px dashed #d5d5d5;
+    border-radius: 6px;
+    padding: 32px;
+    text-align: center;
+    color: #999999;
+    font-size: 14px;
+    background: #fafafa;
+    margin-bottom: 20px;
+}
+
 /************** Media Queries ************/
 @media (max-width: 800px) {
-    .master>.col-6{
-        flex: 0 0 100%;
-        max-width: 100%;
+    .cc-page {
+        padding: 12px;
     }
 
-    .mat-form-field{
+    .cc-page-header {
+        flex-direction: column;
+    }
+
+    .mat-form-field {
         width: 100%;
+    }
+
+    .cc-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .cc-actions button {
+        flex: 1;
+        min-width: 0;
     }
 }
