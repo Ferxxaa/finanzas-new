@@ -110,6 +110,15 @@
                         {{centroCosto.nombreCentroCosto}}</option>
                 </select>
             </div>
+            <div class="col-6 bsc-campo" *ngIf="conEtiqueta">
+                <label for="drdEtiquetaB"><i class="fa fa-tag bsc-icono-etiqueta"></i> Etiqueta</label>
+                <select id="drdEtiquetaB" class="form-control" [(ngModel)]="buscador.etiqueta" name="drdEtiquetaB">
+                    <option [ngValue]="0">--- Todas ---</option>
+                    <option [ngValue]="-1">Sin etiqueta</option>
+                    <option *ngFor="let etiqueta of etiquetas$ | async" [ngValue]="etiqueta.id">
+                        {{etiqueta.nombre}}</option>
+                </select>
+            </div>
         </div>
     </div>
     <!-- {{buscador | json}} -->

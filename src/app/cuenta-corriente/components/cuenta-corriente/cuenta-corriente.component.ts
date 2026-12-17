@@ -20,6 +20,7 @@ import { CuentaCorriente } from "../../../models/mCuentaCorriente";
 import { SCuentaCorrienteService } from "../../../services/s-cuenta-corriente.service";
 import { Buscador } from "../../../models/buscadoEntity";
 import { BuscadorComponent } from "../../../shared/components/buscador/buscador.component";
+import { etiquetaGastoService } from "../../../services/sEtiquetaGasto.service";
 
 declare var $: any;
 declare var Swal: any;
@@ -41,7 +42,8 @@ const KEY_FILTRO_CUENTA_CORRIENTE = "cuentaCorriente.filtro";
     comunesFechas,
     sCajaChica,
     sProfesionales,
-    SCuentaCorrienteService
+    SCuentaCorrienteService,
+    etiquetaGastoService
   ],
 })
 export class CuentaCorrienteComponent implements OnInit, AfterViewInit, OnDestroy {
@@ -105,6 +107,13 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit, OnDestro
   private subsCarga: any[] = [];
   private turnoServidor: number = 0;
 
+  /** Etiquetas de gasto para el filtro */
+  etiquetas: any[] = [];
+  etiquetasListas: boolean = false;
+  private nombresEtiquetas: { [idEtiqueta: number]: string } = {};
+  /** idMovimiento (o "tipo-idMovimiento") -> idEtiqueta */
+  private mapaEtiquetas: { [clave: string]: number } = {};
+
   constructor(
     private _sOrdenComra: sOrdenComra,
     private _sCuentas: sCuentas,
@@ -116,7 +125,8 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit, OnDestro
     private _sCajaChica: sCajaChica,
     private _sCuentaCorriente: SCuentaCorrienteService,
     private zone: NgZone,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private etiquetaGastoService: etiquetaGastoService
   ) {
     this.buscador = false;
     this.filtro = this.leerFiltroGuardado();
@@ -144,6 +154,7 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit, OnDestro
     // console.clear();
     this.loading = false;
     this.cargarTodo();
+    this.cargarEtiquetas();
     // this._sMonto.getMonto().subscribe((res) => {
     //   this.total = res[0].partida;
     // this.cargaDatos();
@@ -163,7 +174,8 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit, OnDestro
 
   /** true si la búsqueda tiene al menos un criterio. */
   private tieneCriterios(e: Buscador | null): boolean {
-    return !!(e && (e.cCosto || Number(e.estado) > 0 || e.factura || e.inicio || e.oc || e.pago || e.proveedor || e.termino));
+    const b: any = e;
+    return !!(b && (b.cCosto || Number(b.estado) > 0 || b.factura || b.inicio || b.oc || b.pago || b.proveedor || b.termino || Number(b.etiqueta)));
   }
 
   private leerFiltroGuardado(): Buscador | null {
@@ -274,11 +286,11 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit, OnDestro
     let faltan = 2;
     const fin = () => { if (--faltan === 0 && turno === this.turnoServidor) { this.cargandoDatos = false; } };
     this.BuscadorComponent.retCuentacorrienteConfirmados(f).subscribe(
-      (res: any) => this.zone.run(() => { if (turno === this.turnoServidor) { this.confirmadosVista = this.comoLista(res); } fin(); }),
+      (res: any) => this.zone.run(() => { if (turno === this.turnoServidor) { this.confirmadosVista = this.filtrarPorEtiqueta(this.comoLista(res), f); } fin(); }),
       () => this.zone.run(() => fin())
     );
     this.BuscadorComponent.retCuentacorrientePendientes(f).subscribe(
-      (res: any) => this.zone.run(() => { if (turno === this.turnoServidor) { this.pendientesVista = this.comoLista(res); } fin(); }),
+      (res: any) => this.zone.run(() => { if (turno === this.turnoServidor) { this.pendientesVista = this.filtrarPorEtiqueta(this.comoLista(res), f); } fin(); }),
       () => this.zone.run(() => fin())
     );
   }
@@ -371,7 +383,86 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit, OnDestro
     if (Number(b.estado) > 0) {
       res = this.filtraEstado(String(b.estado), res, tipo);
     }
-    return res;
+    return this.filtrarPorEtiqueta(res, f);
+  }
+
+  // ---------------- Etiquetas de gasto ----------------
+
+  /** Trae las etiquetas y sus relaciones con movimientos (una vez). */
+  private cargarEtiquetas() {
+    this.etiquetaGastoService.getEtiquetasGastos().subscribe((etiquetas: any[]) => {
+      this.etiquetas = (etiquetas || [])
+        .filter((e: any) => e && e.idEtiquetaGasto)
+        .sort((a: any, b: any) => String(a.nombreEtiqueta || '').localeCompare(String(b.nombreEtiqueta || '')));
+      this.nombresEtiquetas = {};
+      this.etiquetas.forEach((e: any) => {
+        this.nombresEtiquetas[Number(e.idEtiquetaGasto)] = e.nombreEtiqueta || 'Etiqueta ' + e.idEtiquetaGasto;
+      });
+
+      this.etiquetaGastoService.getEtiquetasRelaciones().subscribe((relaciones: any) => {
+        this.mapaEtiquetas = this.normalizarRelaciones(relaciones);
+        this.etiquetasListas = true;
+        // Si había una búsqueda por etiqueta guardada, se reaplica con las relaciones ya cargadas
+        if (this.filtro && Number((this.filtro as any).etiqueta)) { this.aplicarFiltro(); }
+      }, () => { this.etiquetasListas = true; });
+    }, () => { this.etiquetasListas = true; });
+  }
+
+  /**
+   * Las relaciones pueden venir como mapa { idMovimiento: idEtiqueta }
+   * o como arreglo [{ idMovimiento, idEtiquetaGasto, tipo }]. Se dejan como mapa.
+   */
+  private normalizarRelaciones(rel: any): { [clave: string]: number } {
+    const mapa: { [clave: string]: number } = {};
+    if (!rel) { return mapa; }
+    if (Array.isArray(rel)) {
+      rel.forEach((r: any) => {
+        if (!r) { return; }
+        const idMov = r.idMovimiento !== undefined ? r.idMovimiento : r.movimiento;
+        const idEti = Number(r.idEtiquetaGasto !== undefined ? r.idEtiquetaGasto : (r.idEtiqueta !== undefined ? r.idEtiqueta : r.etiqueta));
+        if (idMov === undefined || idMov === null || !idEti) { return; }
+        if (r.tipo !== undefined && r.tipo !== null) { mapa[r.tipo + '-' + idMov] = idEti; }
+        if (mapa[String(idMov)] === undefined) { mapa[String(idMov)] = idEti; }
+      });
+      return mapa;
+    }
+    if (typeof rel === 'object') {
+      Object.keys(rel).forEach(k => {
+        const v = rel[k];
+        const idEti = Number(v && typeof v === 'object' ? (v.idEtiquetaGasto || v.idEtiqueta) : v);
+        if (idEti) { mapa[k] = idEti; }
+      });
+    }
+    return mapa;
+  }
+
+  /** Id de etiqueta de una fila de cuenta corriente (0 = sin etiqueta). */
+  etiquetaDeFila(r: any): number {
+    if (!r) { return 0; }
+    // 1) La fila trae la etiqueta directamente
+    const directa = r.etiquetaGasto !== undefined ? r.etiquetaGasto : (r.idEtiquetaGasto !== undefined ? r.idEtiquetaGasto : r.idEtiqueta);
+    if (directa) {
+      const id = Number(typeof directa === 'object' ? directa.idEtiquetaGasto : directa);
+      if (id) { return id; }
+    }
+    // 2) Se busca en las relaciones por el id del movimiento
+    const tipo = r.tipoOC !== undefined ? r.tipoOC : r.tipo;
+    const ids = [r.idMovimiento, r.idIngresoEgreso, r.idOrdenCompra, r.idOrdenPedido, r.idCajaChica, r.id, r._id];
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      if (id === undefined || id === null || id === '') { continue; }
+      if (tipo !== undefined && tipo !== null && this.mapaEtiquetas[tipo + '-' + id]) { return this.mapaEtiquetas[tipo + '-' + id]; }
+      if (this.mapaEtiquetas[String(id)]) { return this.mapaEtiquetas[String(id)]; }
+    }
+    return 0;
+  }
+
+  /** Aplica el filtro de etiqueta: 0 = todas, -1 = sin etiqueta, >0 = esa etiqueta. */
+  private filtrarPorEtiqueta(lista: any[], f: Buscador | null): any[] {
+    const etiqueta = Number(f && (f as any).etiqueta) || 0;
+    if (!etiqueta || !lista) { return lista; }
+    if (etiqueta === -1) { return lista.filter(r => !this.etiquetaDeFila(r)); }
+    return lista.filter(r => this.etiquetaDeFila(r) === etiqueta);
   }
 
   /** Quita la búsqueda (solo cuando el usuario lo pide) y vuelve a mostrar todo, al instante. */
@@ -396,6 +487,10 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit, OnDestro
     if (f.factura) { lista.push({ etiqueta: "Factura", valor: f.factura }); }
     if (f.pago) { lista.push({ etiqueta: "N° pago", valor: f.pago }); }
     if (Number(f.estado) > 0) { lista.push({ etiqueta: "Estado", valor: estados[f.estado] || f.estado }); }
+    if (Number(f.etiqueta)) {
+      const idEti = Number(f.etiqueta);
+      lista.push({ etiqueta: "Etiqueta", valor: idEti === -1 ? "Sin etiqueta" : (this.nombresEtiquetas[idEti] || "Etiqueta " + idEti) });
+    }
     return lista;
   }
 
@@ -1065,12 +1160,13 @@ export class CuentaCorrienteComponent implements OnInit, AfterViewInit, OnDestro
    */
   Filtrar(e: Buscador) {
     this.buscador = false;
-    if (!this.tieneCriterios(e)) {
+    // Copia: el buscador puede seguir modificando su objeto después de emitir
+    const nuevo: any = e ? JSON.parse(JSON.stringify(e)) : {};
+    if (!this.tieneCriterios(nuevo)) {
       this.limpiarBusqueda();
       return;
     }
-    // Copia: el buscador puede seguir modificando su objeto después de emitir
-    this.filtro = JSON.parse(JSON.stringify(e));
+    this.filtro = nuevo;
     this.guardarFiltro(this.filtro);
     this.aplicarFiltro(); // en memoria: instantáneo, sin volver a pedir datos
   }

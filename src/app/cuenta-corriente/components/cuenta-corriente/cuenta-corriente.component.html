@@ -25,7 +25,7 @@
                 <form #CForm="ngForm">
                     <fieldset>
                         <!-- display y no *ngIf: el buscador no se destruye, así no se borra lo escrito y se puede reaplicar la búsqueda -->
-                        <buscador [style.display]="buscador ? 'block' : 'none'" [visible]="buscador" [valores]="filtro"
+                        <buscador [style.display]="buscador ? 'block' : 'none'" [visible]="buscador" [valores]="filtro" [conEtiqueta]="true"
                             (event)="Filtrar($event)" (cerrar)="buscador = false"></buscador>
                         <legend></legend>
 

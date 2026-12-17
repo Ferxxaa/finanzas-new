@@ -22,6 +22,8 @@ import { sViewListadoMovimientosService } from '../../../services/sViewListadoMo
 import { viewCentroCostoService } from '../../../services/sViewCentroCosto.service';
 import { SCuentaCorrienteService } from '../../../services/s-cuenta-corriente.service';
 import { nestProveedorService } from '../../../services/nestProfesional.service';
+import { etiquetaGastoService } from '../../../services/sEtiquetaGasto.service';
+import { map } from 'rxjs/operators';
 
 declare var $: any;
 
@@ -38,7 +40,8 @@ declare var $: any;
     SCuentaCorrienteService,
     viewCentroCostoService,
     sViewListadoMovimientosService,
-    nestProveedorService
+    nestProveedorService,
+    etiquetaGastoService
   ]
 })
 export class BuscadorComponent implements OnInit, OnChanges {
@@ -52,6 +55,8 @@ export class BuscadorComponent implements OnInit, OnChanges {
   @Input() visible: boolean = true;
   /** Opcional: búsqueda activa del padre. Rellena los campos (ej. al volver a la pantalla) y los limpia si llega vacía. */
   @Input() valores: Buscador | null;
+  /** Opcional: muestra el filtro por etiqueta de gasto (solo en pantallas que lo soportan, ej. Cuenta Corriente). */
+  @Input() conEtiqueta: boolean = false;
   @Output() event = new EventEmitter<Buscador>();
   /**
    * Opcional: clic afuera del buscador. Si el padre lo escucha, el clic afuera solo cierra (no busca).
@@ -64,6 +69,7 @@ export class BuscadorComponent implements OnInit, OnChanges {
   tiposGastos$: Observable<TipoGasto[]>;
   subTipoGasto$: Observable<SubTipoGasto[]>;
   centroCosto$: Observable<CentroCosto[]>;
+  etiquetas$: Observable<{ id: number, nombre: string }[]>;
 
   //Array
   proveedores: Array<mProveedor>;
@@ -86,7 +92,8 @@ export class BuscadorComponent implements OnInit, OnChanges {
     private cuentaCorrienteService: SCuentaCorrienteService,
     private viewCentrocostoService: viewCentroCostoService,
     private viewListadoMovimientoService: sViewListadoMovimientosService,
-    private proveedorService: nestProveedorService
+    private proveedorService: nestProveedorService,
+    private etiquetaGastoService: etiquetaGastoService
   ) {
     this.vista = true;
     this.buscador = this.buscadorVacio();
@@ -100,6 +107,7 @@ export class BuscadorComponent implements OnInit, OnChanges {
   ngOnInit() {
     this._sComunesFechas.calendario();
     this.cargaDatos();
+    if (this.conEtiqueta) { this.cargaEtiquetas(); }
     $.getScript("https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.js", (data, textStatus, jqxhr) => {
       $("#drdProveedor").select2();
       $("#drdProveedor").show();
@@ -119,7 +127,9 @@ export class BuscadorComponent implements OnInit, OnChanges {
   }
 
   private buscadorVacio(): Buscador {
-    return { inicio: null, termino: null, oc: null, proveedor: '', cCosto: '', factura: null, pago: null, tipoGasto: '', subTipoGasto: '', estado: 0 };
+    // etiqueta: 0 = todas, -1 = sin etiqueta, >0 = id de la etiqueta
+    const vacio: any = { inicio: null, termino: null, oc: null, proveedor: '', cCosto: '', factura: null, pago: null, tipoGasto: '', subTipoGasto: '', estado: 0, etiqueta: 0 };
+    return vacio;
   }
 
   /** Copia una búsqueda en los campos (o los deja vacíos si no viene ninguna). */
@@ -159,6 +169,16 @@ export class BuscadorComponent implements OnInit, OnChanges {
 
   cargaDatos() {
     this.cargaProveedor();
+  }
+
+  /** Etiquetas de gasto ordenadas por nombre, con id numérico (para que calce con la búsqueda guardada). */
+  private cargaEtiquetas() {
+    this.etiquetas$ = this.etiquetaGastoService.getEtiquetasGastos().pipe(
+      map((etiquetas: any[]) => (etiquetas || [])
+        .filter((e: any) => e && e.idEtiquetaGasto)
+        .map((e: any) => ({ id: Number(e.idEtiquetaGasto), nombre: e.nombreEtiqueta || 'Etiqueta ' + e.idEtiquetaGasto }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre)))
+    );
   }
 
   private cargaProveedor() {
@@ -203,6 +223,7 @@ export class BuscadorComponent implements OnInit, OnChanges {
     b.factura = limpiar(b.factura);
     b.pago = limpiar(b.pago);
     this.buscador.estado = Number(this.buscador.estado) || 0;
+    b.etiqueta = this.conEtiqueta ? (Number(b.etiqueta) || 0) : 0;
 
     this.contadorCerrar = 0;
     // Si algo falla en el padre al aplicar la búsqueda, no se corta aquí (y el form nunca hace submit nativo)

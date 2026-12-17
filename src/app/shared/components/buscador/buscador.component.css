@@ -225,6 +225,11 @@
     outline: none;
 }
 
+.bsc-icono-etiqueta {
+    color: #1565c0;
+    margin-right: 2px;
+}
+
 .hiden {
     visibility: hidden;
 }
