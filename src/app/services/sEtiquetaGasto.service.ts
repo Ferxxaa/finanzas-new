@@ -7,24 +7,29 @@ import 'rxjs/add/operator/mergeMap';
 import 'rxjs/add/operator/shareReplay';
 import 'rxjs/add/operator/map';
 import 'rxjs/add/operator/catch';
+import 'rxjs/add/observable/throw';
 import * as firebase from 'firebase';
 import { EtiquetaGasto } from '../models/nestEtiquetaGasto';
 import { environment } from '../../environments/environment';
 import { sVis_UsuarioPersona } from './sVis_UsuarioPersona.service';
 import { SCuentaCorrienteService } from './s-cuenta-corriente.service';
 
+/**
+ * Caché COMPARTIDO entre todas las instancias del servicio.
+ * El servicio se declara en "providers" de varios componentes (cada uno crea su propia instancia),
+ * así que un caché por instancia se perdía al cerrar/abrir un detalle y se volvía a bajar
+ * allRelationShip (~16 MB) cada vez. Con este caché se baja una vez y dura TTL_MS.
+ */
+interface EntradaCache { obs: Observable<any>; hora: number; }
+const CACHE_ETIQUETAS: { [clave: string]: EntradaCache } = {};
+const TTL_MS = 10 * 60 * 1000;          // 10 minutos
+const TTL_USUARIOS_MS = 30 * 60 * 1000; // 30 minutos
+
 @Injectable()
 export class etiquetaGastoService {
     private firebaseCollection = 'finanza-etiquetas-gastos';
     private counterDoc = 'counters/finanza-etiquetas-gastos';
     private relacionesCollection = 'finanza-etiquetas-relaciones';
-    private etiquetasCache$: Observable<EtiquetaGasto[]>;
-    private relacionesCache$: Observable<{ [idMovimiento: number]: number }>;
-    private movimientosCache$: Observable<any[]>;
-    private cajasChicasCache$: Observable<any[]>;
-    private usuariosCache$: Observable<any[]>;
-    private cuentaCorrienteConfirmadosCache$: Observable<any[]>;
-    private cuentaCorrientePendientesCache$: Observable<any[]>;
 
     constructor(
         private http: Http,
@@ -32,18 +37,59 @@ export class etiquetaGastoService {
         private cuentaCorrienteService: SCuentaCorrienteService
     ) { }
 
+    /** Devuelve el observable cacheado (compartido) o lo crea. Si falla, no queda cacheado el error. */
+    private cache<T>(clave: string, crear: () => Observable<T>, ttl: number = TTL_MS): Observable<T> {
+        const entrada = CACHE_ETIQUETAS[clave];
+        if (entrada && (Date.now() - entrada.hora) < ttl) {
+            return entrada.obs;
+        }
+        const obs = crear()
+            .catch((err) => {
+                delete CACHE_ETIQUETAS[clave];
+                return Observable.throw(err);
+            })
+            .shareReplay(1);
+        CACHE_ETIQUETAS[clave] = { obs: obs, hora: Date.now() };
+        return obs;
+    }
+
+    private invalidar(...claves: string[]) {
+        claves.forEach((clave) => delete CACHE_ETIQUETAS[clave]);
+    }
+
+    /** Fuerza a volver a pedir todo (ej. botón refrescar). */
+    limpiarCache() {
+        Object.keys(CACHE_ETIQUETAS).forEach((clave) => delete CACHE_ETIQUETAS[clave]);
+    }
+
+    /**
+     * Empieza a bajar en segundo plano lo pesado del detalle de etiquetas
+     * (allRelationShip, cuenta corriente, cajas chicas, usuarios), para que al abrir
+     * un centro de costo ya esté listo.
+     */
+    precargarDetalleEtiquetas() {
+        const silencio = () => { };
+        this.getEtiquetasGastos().subscribe(silencio, silencio);
+        this.getEtiquetasRelaciones().subscribe(silencio, silencio);
+        this.getCuentaCorrienteConfirmadosCache().subscribe(silencio, silencio);
+        this.getCuentaCorrientePendientesCache().subscribe(silencio, silencio);
+        this.getCajasChicas().subscribe(silencio, silencio);
+        this.getUsuarios().subscribe(silencio, silencio);
+        this.getMovimientos().subscribe(silencio, silencio);
+    }
+
     init(idCentroCosto?: number): EtiquetaGasto {
         return { idEtiquetaGasto: null, nombreEtiqueta: null, isActive: true, fechaCreacion: new Date(), idCentroCosto: idCentroCosto };
     }
 
     getEtiquetasGastos(): Observable<EtiquetaGasto[]> {
-        if (this.etiquetasCache$) {
-            return this.etiquetasCache$;
-        }
+        return this.cache<EtiquetaGasto[]>('etiquetas', () => this.leerEtiquetasFirebase());
+    }
 
+    private leerEtiquetasFirebase(): Observable<EtiquetaGasto[]> {
         const firebaseDb = this.getFirebaseDb();
 
-        this.etiquetasCache$ = Observable.create((observer) => {
+        return Observable.create((observer) => {
             firebaseDb.collection(this.firebaseCollection).get()
                 .then((snapshot) => {
                     const etiquetas = (snapshot.docs || []).map((doc) => {
@@ -61,9 +107,7 @@ export class etiquetaGastoService {
                     console.error('Error al obtener etiquetas de Firebase:', error);
                     observer.error(error);
                 });
-        }).shareReplay(1);
-
-        return this.etiquetasCache$;
+        });
     }
 
     addEtiquetaGasto(etiqueta: EtiquetaGasto): Observable<EtiquetaGasto> {
@@ -91,7 +135,7 @@ export class etiquetaGastoService {
                     return nextId;
                 });
             }).then((nextId) => {
-                this.etiquetasCache$ = null;
+                this.invalidar('etiquetas');
                 console.log('Etiqueta guardada en Firebase con id único:', nextId, etiqueta.nombreEtiqueta);
                 observer.next(etiqueta);
                 observer.complete();
@@ -134,7 +178,7 @@ export class etiquetaGastoService {
                     return doc.ref.update(updatePayload);
                 })
                 .then(() => {
-                    this.etiquetasCache$ = null;
+                    this.invalidar('etiquetas');
                     observer.next(etiqueta);
                     observer.complete();
                 })
@@ -166,8 +210,7 @@ export class etiquetaGastoService {
 
                 return batch.commit();
             }).then(() => {
-                this.etiquetasCache$ = null;
-                this.relacionesCache$ = null;
+                this.invalidar('etiquetas', 'relaciones');
                 observer.next(true);
                 observer.complete();
             }).catch((error) => {
@@ -191,7 +234,7 @@ export class etiquetaGastoService {
                 etiquetaGasto: etiquetaGasto,
                 fechaCreacion: new Date()
             }, { merge: true }).then(() => {
-                this.relacionesCache$ = null;
+                this.invalidar('relaciones');
                 console.log('Relación etiqueta-movimiento guardada:', idMovimiento, etiquetaGasto);
                 observer.next(true);
                 observer.complete();
@@ -221,6 +264,8 @@ export class etiquetaGastoService {
         return this.http.get(environment.nest + 'v1/movimiento/allRelationShip')
             .map((res: Response) => res.json() || [])
             .flatMap((movimientos: any[]) => {
+                // Ya se bajó fresco: se deja en el caché compartido para que el resto no lo vuelva a pedir
+                CACHE_ETIQUETAS['movimientos'] = { obs: Observable.of(movimientos || []), hora: Date.now() };
                 const fechaAhora = Date.now();
                 const descripcionNormalizada = (descripcion || '').trim();
 
@@ -250,12 +295,12 @@ export class etiquetaGastoService {
     }
 
     getEtiquetasRelaciones(): Observable<{ [idMovimiento: number]: number }> {
-        if (this.relacionesCache$) {
-            return this.relacionesCache$;
-        }
+        return this.cache<{ [idMovimiento: number]: number }>('relaciones', () => this.leerRelacionesFirebase());
+    }
 
+    private leerRelacionesFirebase(): Observable<{ [idMovimiento: number]: number }> {
         const firebaseDb = this.getFirebaseDb();
-        this.relacionesCache$ = Observable.create((observer) => {
+        return Observable.create((observer) => {
             firebaseDb.collection(this.relacionesCollection).get()
                 .then((snapshot) => {
                     const mapa = {};
@@ -273,9 +318,7 @@ export class etiquetaGastoService {
                     observer.next({});
                     observer.complete();
                 });
-        }).shareReplay(1);
-
-        return this.relacionesCache$;
+        });
     }
 
     getDetalleEtiquetas(idCentroCosto?: number): Observable<any[]> {
@@ -622,50 +665,28 @@ export class etiquetaGastoService {
     }
 
     private getCuentaCorrienteConfirmadosCache(): Observable<any[]> {
-        if (!this.cuentaCorrienteConfirmadosCache$) {
-            this.cuentaCorrienteConfirmadosCache$ = this.cuentaCorrienteService
-                .getCuentaCorrienteConfirmados()
-                .shareReplay(1);
-        }
-        return this.cuentaCorrienteConfirmadosCache$;
+        return this.cache<any[]>('ccConfirmados', () => this.cuentaCorrienteService.getCuentaCorrienteConfirmados());
     }
 
     private getCuentaCorrientePendientesCache(): Observable<any[]> {
-        if (!this.cuentaCorrientePendientesCache$) {
-            this.cuentaCorrientePendientesCache$ = this.cuentaCorrienteService
-                .getCuentaCorrientePendientes()
-                .shareReplay(1);
-        }
-        return this.cuentaCorrientePendientesCache$;
+        return this.cache<any[]>('ccPendientes', () => this.cuentaCorrienteService.getCuentaCorrientePendientes());
     }
 
+    /** allRelationShip (~16 MB): el más pesado, se baja una vez y se comparte. */
     private getMovimientos(): Observable<any[]> {
-        if (!this.movimientosCache$) {
-            this.movimientosCache$ = this.http
-                .get(environment.nest + 'v1/movimiento/allRelationShip')
-                .map((res: Response) => res.json() || [])
-                .shareReplay(1);
-        }
-        return this.movimientosCache$;
+        return this.cache<any[]>('movimientos', () => this.http
+            .get(environment.nest + 'v1/movimiento/allRelationShip')
+            .map((res: Response) => res.json() || []));
     }
 
     private getCajasChicas(): Observable<any[]> {
-        if (!this.cajasChicasCache$) {
-            this.cajasChicasCache$ = this.http
-                .get(environment.node + 'CajaChica')
-                .map((res: Response) => res.json() || [])
-                .shareReplay(1);
-        }
-        return this.cajasChicasCache$;
+        return this.cache<any[]>('cajasChicas', () => this.http
+            .get(environment.node + 'CajaChica')
+            .map((res: Response) => res.json() || []));
     }
 
     private getUsuarios(): Observable<any[]> {
-        if (!this.usuariosCache$) {
-            this.usuariosCache$ = this.usuarioService
-                .getVis_UsuarioPersona()
-                .shareReplay(1);
-        }
-        return this.usuariosCache$;
+        return this.cache<any[]>('usuarios', () => this.usuarioService.getVis_UsuarioPersona(), TTL_USUARIOS_MS);
     }
 
     getDesglosePorEtiquetaPorCentroCosto(idCentroCosto?: number): Observable<any[]> {

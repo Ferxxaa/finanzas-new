@@ -5,6 +5,7 @@ import { contratoService } from '../../../../services/Nest/contratoService.servi
 import { viewCentroCostoService } from '../../../../services/sViewCentroCosto.service';
 import { environment } from '../../../../../environments/environment';
 import { Contrato } from '../../../../models/nestContrato';
+import { etiquetaGastoService } from '../../../../services/sEtiquetaGasto.service';
 import 'rxjs/add/observable/of';
 import 'rxjs/add/observable/forkJoin';
 import 'rxjs/add/operator/map';
@@ -17,7 +18,8 @@ import 'rxjs/add/operator/catch';
   providers: [
     ReporteCentroCostoService,
     contratoService,
-    viewCentroCostoService
+    viewCentroCostoService,
+    etiquetaGastoService
   ]
 })
 export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
@@ -34,12 +36,16 @@ export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
   constructor(
     private reporteCentroCostoService: ReporteCentroCostoService,
     private contratoService: contratoService,
-    private viewCentroCostoService: viewCentroCostoService
+    private viewCentroCostoService: viewCentroCostoService,
+    private etiquetaGastoService: etiquetaGastoService
   ) { }
 
   ngOnInit() {
     this.initialized = true;
     this.loadReport();
+    // Las etiquetas del detalle usan datos pesados (allRelationShip ~16 MB):
+    // se empiezan a bajar al abrir la pantalla, así al desplegar un centro de costo ya están.
+    this.etiquetaGastoService.precargarDetalleEtiquetas();
   }
 
   ngOnChanges(cambio: SimpleChanges) {
