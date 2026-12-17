@@ -8,6 +8,7 @@ import { sCorreo } from '../../../services/sCorreo.service';
 import { sGastos } from '../../../services/sGastos.service';
 import { mGastos } from '../../../models/mGastos';
 import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { Profesional } from '../../../models/nestProfesional';
 import { profesionalService } from '../../../services/Nest/profesionalesService.service';
 import { tipoGastoService } from '../../../services/sTipoGasto.service';
@@ -80,7 +81,7 @@ export class CajaChicaComponent implements OnInit {
     this.profesionales$ = this.profesionalService.getProfesionales();
     this.gastos$ = this.tipoGastoService.getTiposGastos();
     this.subTipoGasto$ = this.subTipoGastoService.getSubTiposGastos();
-    this.centroCosto$ = this.centroCostoService.getCentroCosto();
+    this.cargarCentrosCosto();
     this.etiquetasGastos$ = this.etiquetaGastoService.getEtiquetasGastos();
   }
 
@@ -92,30 +93,27 @@ export class CajaChicaComponent implements OnInit {
     this.persona = null;
   }
 
+  /** Carga solo los centros de costo activos */
+  cargarCentrosCosto() {
+    this.centroCosto$ = this.centroCostoService.getCentroCosto().pipe(
+      map((centros: CentroCosto[]) => (centros || []).filter(cc => this.esCentroCostoActivo(cc)))
+    );
+  }
+
+  private esCentroCostoActivo(cc: any): boolean {
+    if (!cc) return false;
+    const valor = cc.isActive !== undefined ? cc.isActive : cc.activo;
+    // Si el back no manda el campo, se asume activo
+    if (valor === undefined || valor === null) return true;
+    return !(valor === false || valor === 0 || valor === '0' || valor === 'false');
+  }
+
   reloadProfesional() {
     this.profesionales$ = this.profesionalService.getProfesionales();
     this.ResumenProfesionalComponent.init();
   }
 
   ngOnInit() { }
-
-  // selectProfesional(idProfesional: number) {
-  // this.timeoutIdProf = null;
-  // if (idProfesional)
-  //   this.cajaChica.profesional = null;
-  // else
-  //   this.cajaChica.profesional = null;
-  // setTimeout(() => {
-  //   this.timeoutIdProf = idProfesional
-  // }, 10);
-  // }
-
-  // selectCentroCosto(nombre: string) {
-  // if (nombre)
-  //   this.cajaChica.subCentroCosto = this._sCentroCosto.findCentroCosto(nombre);
-  // else
-  //   this.cajaChica.subCentroCosto = null;
-  // }
 
   selectTipoGasto(idTipoGasto: any) {
     if (typeof this.cajaChica.tipoGasto == "number")
@@ -162,7 +160,6 @@ export class CajaChicaComponent implements OnInit {
     setTimeout(() => {
       this.cajaChica.profesional = persona.idProfesional
     }, 200);
-    // this.selectProfesional(this.cajaChica.profesional._id);
   }
 
   reloadResumen() {
@@ -217,7 +214,6 @@ export class CajaChicaComponent implements OnInit {
     this.ResumenProfesionalComponent.init();
     this._sCorreo.postCuentas({
       subject: 'Caja chica',
-      // para: 'gomez.romero.oscar@gmail.com',
       para: environment.correoNotificacion,
       messaje: `Estimado,<br><br>Informamos a Ud que se ha creado una caja chica para su gestión
         <br><br>
