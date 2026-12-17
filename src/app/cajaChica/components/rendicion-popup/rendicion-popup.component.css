@@ -1,9 +1,255 @@
+/************** Fondo y modal ************/
+.rp-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.rp-modal {
+    width: 520px;
+    max-width: 100%;
+    max-height: calc(100vh - 32px);
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+    animation: rp-entrar 0.15s ease-out;
+}
+
+@keyframes rp-entrar {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/************** Header ************/
+.rp-header {
+    background-color: #555555;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 8px 10px 20px;
+}
+
+.rp-header h4 {
+    color: #ffffff;
+    margin: 0;
+    line-height: 1.2;
+}
+
+.rp-persona {
+    color: #d6d6d6;
+    font-size: 13px;
+}
+
+.rp-close {
+    color: #ffffff;
+}
+
+/************** Cuerpo ************/
+.rp-body {
+    padding: 8px 20px 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.rp-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: #3f51b5;
+    margin: 16px 0 6px;
+}
+
+.rp-msg {
+    font-size: 12px;
+    color: #c62828;
+    margin-top: 4px;
+}
+
+/* Monto */
+.rp-monto {
+    display: flex;
+    align-items: center;
+    border: 1px solid #dddddd;
+    border-radius: 6px;
+    padding: 0 14px;
+    background: #fcfcfc;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.rp-monto:focus-within {
+    border-color: #3f51b5;
+    background: #ffffff;
+    box-shadow: 0 0 0 2px rgba(63, 81, 181, 0.15);
+}
+
+.rp-monto-prefix {
+    font-size: 22px;
+    font-weight: 700;
+    color: #888888;
+    margin-right: 6px;
+}
+
+.rp-monto input {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 24px;
+    font-weight: 700;
+    color: #333333;
+    padding: 10px 0;
+    font-variant-numeric: tabular-nums;
+    min-width: 0;
+}
+
+/* Descripción */
+.rp-textarea {
+    width: 100%;
+    resize: vertical;
+    border: 1px solid #dddddd;
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-family: inherit;
+    font-size: 14px;
+    color: #333333;
+    background: #fcfcfc;
+    outline: none;
+    box-sizing: border-box;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.rp-textarea:focus {
+    border-color: #3f51b5;
+    background: #ffffff;
+    box-shadow: 0 0 0 2px rgba(63, 81, 181, 0.15);
+}
+
+/* Adjunto */
+.rp-file-hidden {
+    display: none;
+}
+
+.rp-drop {
+    border: 2px dashed #cfd4e8;
+    border-radius: 6px;
+    background: #f7f8fd;
+    padding: 20px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s;
+}
+
+.rp-drop:hover,
+.rp-drop-over {
+    background: #eef1fb;
+    border-color: #3f51b5;
+}
+
+.rp-drop .mat-icon {
+    font-size: 34px;
+    width: 34px;
+    height: 34px;
+    color: #3f51b5;
+    margin-bottom: 6px;
+}
+
+.rp-drop-title {
+    font-size: 14px;
+    color: #333333;
+}
+
+.rp-drop-sub {
+    font-size: 12px;
+    color: #999999;
+    margin-top: 2px;
+}
+
+.rp-file {
+    display: flex;
+    align-items: center;
+    border: 1px solid #dddddd;
+    border-radius: 6px;
+    padding: 8px 6px 8px 12px;
+    background: #fafafa;
+}
+
+.rp-file-icon {
+    color: #3f51b5;
+    margin-right: 10px;
+    flex-shrink: 0;
+}
+
+.rp-file-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.rp-file-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: #333333;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.rp-file-size {
+    font-size: 12px;
+    color: #999999;
+}
+
+/* Estado de error */
+.rp-monto.rp-error,
+.rp-drop.rp-error {
+    border-color: #e57373;
+}
+
+/************** Acciones ************/
+.rp-actions {
+    display: flex;
+    justify-content: flex-end;
+    padding: 12px 20px;
+    border-top: 1px solid #eeeeee;
+    background: #fafafa;
+}
+
+.rp-actions button {
+    margin-left: 10px;
+    min-width: 110px;
+}
+
 /************** Media Queries ************/
 @media (max-width: 800px) {
-    .popUp{
-        width: 100%;
+    .rp-backdrop {
+        padding: 0;
+        align-items: flex-end;
     }
-    mat-form-field{
+
+    .rp-modal {
         width: 100%;
+        max-height: 100vh;
+        border-radius: 8px 8px 0 0;
+    }
+
+    .rp-actions button {
+        flex: 1;
     }
 }

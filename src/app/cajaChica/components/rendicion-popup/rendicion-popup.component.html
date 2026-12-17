@@ -1,81 +1,74 @@
 <app-pop-up-login-fixed *ngIf="loading"></app-pop-up-login-fixed>
-<div class="bkPopUp">
-  <div class="popUp">
-    <div id="popUp">
 
-      <form action="">
-        <div class="row">
-          <!-- <div class="col-6">Centro de costo</div> -->
-          <div class="col-6">Monto</div>
-          <div class="col-6">Descripción</div>
-        </div>
-        <div class="row">
-          <!-- <div class="col-6">
-            <mat-form-field>
-              <mat-label>Centro de Costo</mat-label>
-              <mat-select placeholder="Centro de Costo" name="drdCentroCosto" [(ngModel)]="centroCostoId"
-                (change)="selectCentroCosto(centroCostoId)">
-                <mat-option>--- Seleccione una opcion ---</mat-option>
-                <mat-option *ngFor="let centroCosto of centroCosto$ | async | subCentroCosto"
-                  [value]="centroCosto.nombre">
-                  {{ centroCosto.nombre }}
-                </mat-option>
-              </mat-select>
-            </mat-form-field>
-          </div> -->
-          <div class="col-6">
-            <mat-form-field>
-              <mat-label>Monto</mat-label>
-              <input matInput placeholder="Monto agregar" min=0 name="txtMonto" type="number"
-                [(ngModel)]="cajaChica.monto">
-            </mat-form-field>
-          </div>
-          <div class="col-6">
-            <mat-form-field>
-              <mat-label>Descripción</mat-label>
-              <textarea matInput placeholder="Descripción" name="txtDescripción"
-                [(ngModel)]="cajaChica.descripcion"></textarea>
-            </mat-form-field>
-          </div>
-        </div>
-        <div class="row">
-          <div class="col-6">Adjuntar</div>
-          <!-- <div class="col-6">Descripción</div> -->
-        </div>
-        <div class="row">
-          <div class="col-6">
-            <div class="fileinput fileinput-new input-group" data-provides="fileinput">
-              <div class="form-control" data-trigger="fileinput">
-                <i class="glyphicon glyphicon-file fileinput-exists"></i>
-                <span class="fileinput-filename" id="NombreArch"></span>
-              </div>
-              <span class="input-group-addon btn btn-secondary btn-file">
-                <span class="fileinput-new">Adjuntar</span>
-                <input id="fileupload1" type="file" name="fileupload1" (change)="NombreArchivo()">
-              </span>
-            </div>
-          </div>
-          <!-- <div class="col-6">
-            <mat-form-field>
-              <mat-label>Descripción</mat-label>
-              <textarea matInput placeholder="Descripción" name="txtDescripción"
-                [(ngModel)]="cajaChica.descripcion"></textarea>
-            </mat-form-field>
-          </div> -->
-        </div>
-        {{cajaChica | json}}
-        <section class="acctiones">
-          <div class="row">
-            <div class="col-6 text-right">
-              <button mat-raised-button color="primary" (click)="guardar()">Rendición</button>
-            </div>
-            <div class="col-6">
-              <button mat-raised-button (click)="cerrar()">Salir</button>
-            </div>
-          </div>
-        </section>
-      </form>
+<div class="rp-backdrop" (click)="cerrar()">
+  <div class="rp-modal" (click)="$event.stopPropagation()">
 
-    </div>
+    <!-- Header -->
+    <header class="rp-header">
+      <div>
+        <h4><strong>Rendición</strong></h4>
+        <span class="rp-persona">{{ persona?.nombreProfesional }}</span>
+      </div>
+      <button mat-icon-button class="rp-close" type="button" (click)="cerrar()" title="Cerrar">
+        <mat-icon>close</mat-icon>
+      </button>
+    </header>
+
+    <form class="rp-body" (submit)="$event.preventDefault()">
+
+      <!-- Monto -->
+      <label class="rp-label" for="txtMonto">Monto a rendir</label>
+      <div class="rp-monto" [class.rp-error]="intentoGuardar && !(cajaChica.monto > 0)">
+        <span class="rp-monto-prefix">$</span>
+        <input id="txtMonto" type="number" min="0" name="txtMonto" placeholder="0"
+          [(ngModel)]="cajaChica.monto">
+      </div>
+      <span class="rp-msg" *ngIf="intentoGuardar && !(cajaChica.monto > 0)">Ingresa un monto mayor a 0</span>
+
+      <!-- Descripción -->
+      <label class="rp-label" for="txtDescripcion">Descripción</label>
+      <textarea id="txtDescripcion" class="rp-textarea" rows="3" name="txtDescripcion"
+        placeholder="Ej: boletas combustible semana 51 (opcional)"
+        [(ngModel)]="cajaChica.descripcion"></textarea>
+
+      <!-- Adjunto -->
+      <label class="rp-label">Respaldo</label>
+      <input #fileInput id="fileupload1" type="file" name="fileupload1" class="rp-file-hidden"
+        (change)="seleccionarArchivo($event.target.files)">
+
+      <div class="rp-drop" *ngIf="!archivo"
+        [class.rp-drop-over]="arrastrando"
+        [class.rp-error]="intentoGuardar && !archivo"
+        (click)="fileInput.click()"
+        (dragover)="onDragOver($event)"
+        (dragleave)="arrastrando = false"
+        (drop)="onDrop($event)">
+        <mat-icon>cloud_upload</mat-icon>
+        <span class="rp-drop-title">Arrastra el archivo aquí o <u>haz clic para buscarlo</u></span>
+        <span class="rp-drop-sub">PDF, imagen o planilla con las boletas</span>
+      </div>
+      <span class="rp-msg" *ngIf="intentoGuardar && !archivo">Debes adjuntar el respaldo de la rendición</span>
+
+      <div class="rp-file" *ngIf="archivo">
+        <mat-icon class="rp-file-icon">insert_drive_file</mat-icon>
+        <div class="rp-file-info">
+          <span class="rp-file-name" [title]="archivo.name">{{ archivo.name }}</span>
+          <span class="rp-file-size">{{ tamanoArchivo(archivo.size) }}</span>
+        </div>
+        <button mat-icon-button type="button" (click)="quitarArchivo()" title="Quitar archivo">
+          <mat-icon>delete_outline</mat-icon>
+        </button>
+      </div>
+
+    </form>
+
+    <!-- Acciones -->
+    <footer class="rp-actions">
+      <button mat-button type="button" (click)="cerrar()">Cancelar</button>
+      <button mat-raised-button color="primary" type="button" [disabled]="loading" (click)="guardar()">
+        Registrar rendición
+      </button>
+    </footer>
+
   </div>
 </div>

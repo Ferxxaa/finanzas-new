@@ -102,6 +102,26 @@ export class RegistrosIngresosComponent implements OnInit, OnChanges {
     return this.nombresEtiquetas[etiquetaRelacion] || 'Etiqueta ' + etiquetaRelacion;
   }
 
+  /** tipo 1 = ingreso (abono). El resto (rendiciones) resta saldo */
+  esIngreso(cajaChica: CajaChica): boolean {
+    return cajaChica && cajaChica.tipo == 1;
+  }
+
+  abs(valor: number): number {
+    return Math.abs(Number(valor) || 0);
+  }
+
+  getTotales(lista: CajaChica[]): { ingresos: number, egresos: number, cantidad: number } {
+    const totales = { ingresos: 0, egresos: 0, cantidad: 0 };
+    (lista || []).forEach(c => {
+      if (c.estado == 2) return;
+      totales.cantidad++;
+      if (this.esIngreso(c)) totales.ingresos += Number(c.monto) || 0;
+      else totales.egresos += Number(c.monto) || 0;
+    });
+    return totales;
+  }
+
   getPerfil() {
     let user = JSON.parse(localStorage.usuario);
     this._http.get('http://trazas-nbi.com:1234/api/UsuariosPerfiles/GetUsuariosPerfilesByIdUsuario/IdUsuario=' + user.idUsuario)
