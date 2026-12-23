@@ -2,6 +2,16 @@
   <app-pop-up-login-fixed></app-pop-up-login-fixed>
 </ng-template>
 
+<style>
+  .dp-cc { display: flex; align-items: center; padding: 6px 12px; }
+  .dp-cc-titulo { flex: 0 0 50%; font-weight: bold; text-decoration: underline; font-size: 12px; }
+  .dp-cc-campo { flex: 1; display: flex; flex-direction: column; }
+  .dp-cc-select { padding: 1px 12px; font-size: 12px; height: calc(1.5em + .75rem + 2px); font-weight: bold; }
+  .dp-cc-select.dp-cc-cambiado { border-color: #f0ad4e; box-shadow: 0 0 0 2px rgba(240, 173, 78, .25); }
+  .dp-cc-aviso { font-size: 11px; color: #c77700; margin-top: 3px; }
+  .dp-cc-deshacer { margin-left: 6px; color: #3f51b5; cursor: pointer; text-decoration: underline; }
+</style>
+
 <app-pop-up-template (close)="closeEvent()" *ngIf="movimiento$ | async as movimiento else NoData;">
   <div class="title">
     <div class="row gray Folio bold">
@@ -14,8 +24,26 @@
     [mostrarEtiqueta]="true" [etiquetaGasto]="movimiento.etiquetaGasto"
     (emitSubTipoGasto)="movimiento.subTipoGasto=$event" (emitEtiquetaGasto)="movimiento.etiquetaGasto=$event">
   </app-tipo-gasto-pop-up>
-  <app-centro-costopop-up [areaNegocio]="movimiento.areaNegocio" [centroCosto]="movimiento.centroCosto">
-  </app-centro-costopop-up>
+
+  <!-- 1.- Centro de costo (editable, para corregir errores) -->
+  <div class="caja dp-cc">
+    <div class="dp-cc-titulo">1.-CENTRO DE COSTO</div>
+    <div class="dp-cc-campo">
+      <select class="form-control dp-cc-select" name="drdCentroCostoMov" [(ngModel)]="idCentroCostoSeleccionado"
+        [class.dp-cc-cambiado]="centroCostoCambiado" [disabled]="guardando || !centrosCosto.length"
+        [ngStyle]="centroCostoSeleccionado && !centroCostoCambiado ? {
+          'background-color': centroCostoSeleccionado.fondo,
+          'color': centroCostoSeleccionado.letras
+        } : {}">
+        <option *ngFor="let cc of centrosCosto" [ngValue]="cc.idCentroCosto">{{cc.nombreCentroCosto}}</option>
+      </select>
+      <span class="dp-cc-aviso" *ngIf="centroCostoCambiado">
+        Se moverá a otro centro de costo al guardar
+        <span class="dp-cc-deshacer" (click)="idCentroCostoSeleccionado = idCentroCostoOriginal">Deshacer</span>
+      </span>
+    </div>
+  </div>
+
   <div class="Descripcion caja">
     <mat-form-field class="w100 padLeftRight">
       <input matInput type="text" placeholder="Descripcion" [(ngModel)]="movimiento.descripcion" name="txtDescripcion">
@@ -23,7 +51,9 @@
   </div>
   <app-condicion-pop-up [estadoPagos]="movimiento.estadoPago" (update)="updateEmit()"></app-condicion-pop-up>
   <div class="acciones flex Fcenter">
-    <button type="button" class="btn btn-primary" (click)="guardar(movimiento)">Guardar</button>
+    <button type="button" class="btn btn-primary" [disabled]="guardando" (click)="guardar(movimiento)">
+      {{guardando ? 'Guardando...' : 'Guardar'}}
+    </button>
     <button type="button" class="btn btn-secondary" (click)="Cerrar()">Cerrar</button>
   </div>
 </app-pop-up-template>

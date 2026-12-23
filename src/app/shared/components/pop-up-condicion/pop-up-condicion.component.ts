@@ -180,7 +180,7 @@ export class PopUpCondicionComponent implements OnInit {
 
   getSubGerente() {
     let usuario
-    let urlBase: string = 'http://trazas-nbi.com:1234/api/'
+    let urlBase: string = 'https://back-nest-finanzas-761693669403.us-central1.run.app/api/'
     let controlador: string = 'UsuariosPerfiles/'
     let urlFull: string = urlBase + controlador
     usuario = JSON.parse(localStorage.usuario);

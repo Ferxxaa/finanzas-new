@@ -119,7 +119,7 @@ export class GetMovimientosComponent implements OnInit {
       send.archivo = `${flujo.folio}_${flujo.nombre}_${flujo.nombreCentroCosto}`
       send.subject = `${flujo.folio}_${flujo.nombre}_${flujo.nombreCentroCosto}`
       send.messaje = `Estimado,<br><br>Informamos a Ud que se ha creado una orden de compra N° ${flujo.folio}<br><br>
-                  <a href="http://finanzas.trazas-nbi.com:3700/api/adjuntarOC/${nombre}">Orden de Compra</a>`;
+                  <a href="https://back-nest-finanzas-761693669403.us-central1.run.app/api/adjuntarOC/${nombre}">Orden de Compra</a>`;
     } else if (flujo.tipoOC == this.tiposMovimiento.ordenPedido) {
       send.archivo = `OP_${flujo.nombre}_${flujo.nombreCentroCosto}-OC_${flujo.folio}`
       send.subject = `OP_${flujo.nombre}_${flujo.nombreCentroCosto}-OC_${flujo.folio}`

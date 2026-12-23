@@ -3,7 +3,7 @@
     <div class="js-sidebar-content">
         <header class="logo hidden-sm-down">
             <a href="Home">
-                <img src="http://trazas-nbi.com/Imagenes/NBILOGO.png">
+                <img src="/assets/Images/NBILOGO.png" alt="NBI">
             </a>
         </header>
         <!-- main notification links are placed inside of .sidebar-nav -->
@@ -20,10 +20,10 @@
                         <a [routerLink]="['/Home']" routerLinkActive="router-link-active">Home</a>
                     </li>
                     <li *ngIf="Sistema">
-                        <a href="http://proyectos.trazas-nbi.com/Usuarios">Administración de Usuarios</a>
+                        <a href="https://nbi-prod-proyectos.web.app/Usuarios">Administración de Usuarios</a>
                     </li>
                     <li *ngIf="Sistema">
-                        <a href="http://proyectos.trazas-nbi.com/Perfiles">Perfiles de Usuarios</a>
+                        <a href="https://nbi-prod-proyectos.web.app/Perfiles">Perfiles de Usuarios</a>
                     </li>
                 </ul>
             </li>
@@ -164,16 +164,16 @@
                         </a>
                         <ul class="collapse" id="sidebar-Proyectos">
                             <li *ngIf="SubGerenteProy">
-                                <a href="http://proyectos.trazas-nbi.com/Proyectos-ProyectoMatriz">Proyecto Matriz</a>
+                                <a href="https://nbi-prod-proyectos.web.app/Proyectos-ProyectoMatriz">Proyecto Matriz</a>
                             </li>
                             <li *ngIf="DirectorProy || SubGerenteProy">
-                                <a href="http://proyectos.trazas-nbi.com/Proyectos-Proyecto">Proyectos</a>
+                                <a href="https://nbi-prod-proyectos.web.app/Proyectos-Proyecto">Proyectos</a>
                             </li>
                             <li>
-                                <a href="http://proyectos.trazas-nbi.com/Proyectos-SubProyecto">Sub-Proyectos</a>
+                                <a href="https://nbi-prod-proyectos.web.app/Proyectos-SubProyecto">Sub-Proyectos</a>
                             </li>
                             <li>
-                                <a href="http://proyectos.trazas-nbi.com/Configuracion-SubProyecto">Ritmos</a>
+                                <a href="https://nbi-prod-proyectos.web.app/Configuracion-SubProyecto">Ritmos</a>
                             </li>
                         </ul>
                     </li>
@@ -186,18 +186,18 @@
                         </a>
                         <ul class="collapse" id="sidebar-Validacion">
                             <li *ngIf="SubGerenteProy">
-                                <a href="http://proyectos.trazas-nbi.com/Proyectos-ValidarProyecto">Validación Proyecto</a>
+                                <a href="https://nbi-prod-proyectos.web.app/Proyectos-ValidarProyecto">Validación Proyecto</a>
                             </li>
                             <li *ngIf="DirectorProy || SubGerenteProy">
-                                <a href="http://proyectos.trazas-nbi.com/Proyectos-ValidarSubProyectos">Validación Subproyectos</a>
+                                <a href="https://nbi-prod-proyectos.web.app/Proyectos-ValidarSubProyectos">Validación Subproyectos</a>
                             </li>
                             <li *ngIf="DirectorProy || SubGerenteProy">
-                                <a href="http://proyectos.trazas-nbi.com/Configuracion-ValidacionSubProyecto">Validación Ritmos</a>
+                                <a href="https://nbi-prod-proyectos.web.app/Configuracion-ValidacionSubProyecto">Validación Ritmos</a>
                             </li>
                         </ul>
                     </li>
                     <li>
-                        <a href="http://proyectos.trazas-nbi.com/Proyectos-MisProyectos">
+                        <a href="https://nbi-prod-proyectos.web.app/Proyectos-MisProyectos">
                             <span class="icon">
                                 <i class="fa fa-archive"></i>
                             </span>Mis Proyectos</a>
@@ -221,7 +221,7 @@
             <div id="sidebar-tareas-accordion">
                 <ul class="sidebar-nav">
                     <li>
-                        <a href="http://proyectos.trazas-nbi.com/Ver-Tareas">
+                        <a href="https://nbi-prod-proyectos.web.app/Ver-Tareas">
                             Mis Tareas
                             <span class="icon">
                                 <i class="fa fa-tasks"></i>
@@ -229,7 +229,7 @@
                         </a>
                     </li>
                     <li>
-                        <a href="http://proyectos.trazas-nbi.com/Calendario-Tareas">
+                        <a href="https://nbi-prod-proyectos.web.app/Calendario-Tareas">
                             Calendario
                             <span class="icon">
                                 <i class="fa fa-calendar"></i>
@@ -263,37 +263,37 @@
                 </a>
                 <ul class="collapse" id="sidebar-Licitaciones">
                     <li>
-                        <a href="http://licitaciones.trazas-nbi.com/Licitacion-Areas">Areas</a>
+                        <a href="https://nbi-prod-licitaciones.web.app/Licitacion-Areas">Areas</a>
                     </li>
                     <li>
-                        <a href="http://licitaciones.trazas-nbi.com/Licitacion-Mandantes">Mandantes</a>
+                        <a href="https://nbi-prod-licitaciones.web.app/Licitacion-Mandantes">Mandantes</a>
                     </li>
                     <li>
-                        <a href="http://licitaciones.trazas-nbi.com/Licitacion-Ejecutivos">Ejecutivos</a>
+                        <a href="https://nbi-prod-licitaciones.web.app/Licitacion-Ejecutivos">Ejecutivos</a>
                     </li>
                     <li>
-                        <a href="http://licitaciones.trazas-nbi.com/Licitacion-Hitos">Hitos</a>
+                        <a href="https://nbi-prod-licitaciones.web.app/Licitacion-Hitos">Hitos</a>
                     </li>
                     <li>
-                        <a href="http://licitaciones.trazas-nbi.com/Licitacion-Licitaciones">Licitaciones</a>
+                        <a href="https://nbi-prod-licitaciones.web.app/Licitacion-Licitaciones">Licitaciones</a>
                     </li>
                 </ul>
             </li>
 
             <li>
-                <a href="http://licitaciones.trazas-nbi.com/Licitacion-MisLicitaciones">
+                <a href="https://nbi-prod-licitaciones.web.app/Licitacion-MisLicitaciones">
                     <span class="icon">
                         <i class="fa fa-archive"></i>
                     </span>Mis Licitaciones</a>
             </li>
             <li>
-                <a href="http://licitaciones.trazas-nbi.com/Licitacion-CalendarioLic">
+                <a href="https://nbi-prod-licitaciones.web.app/Licitacion-CalendarioLic">
                     <span class="icon">
                         <i class="fa fa-calendar"></i>
                     </span>Calendario</a>
             </li>
             <li *ngIf="DirectorLic">
-                <a href="http://licitaciones.trazas-nbi.com/Reporte-Licitaciones">
+                <a href="https://nbi-prod-licitaciones.web.app/Reporte-Licitaciones">
                     <span class="icon">
                         <i class="fa fa-bar-chart-o"></i>
                     </span>Gráficos</a>
@@ -318,7 +318,7 @@
             <div id="sidebar-core-accordion">
                 <ul class="sidebar-nav">
                     <li>
-                        <a href="http://proyectos.trazas-nbi.com/CORE-ControlAsistencia">
+                        <a href="https://nbi-prod-proyectos.web.app/CORE-ControlAsistencia">
                             Control Asistencia
                             <span class="icon">
                                 <i class="fa fa-calendar-check-o" aria-hidden="true"></i>
@@ -326,7 +326,7 @@
                         </a>
                     </li>
                     <li>
-                        <a href="http://proyectos.trazas-nbi.com/CORE-FlotaEquiposMaquinaria" title="Flota, Equipos y Maquinaria">
+                        <a href="https://nbi-prod-proyectos.web.app/CORE-FlotaEquiposMaquinaria" title="Flota, Equipos y Maquinaria">
                             Flota y Equipos
                             <span class="icon">
                                 <i class="fa fa-truck" aria-hidden="true"></i>

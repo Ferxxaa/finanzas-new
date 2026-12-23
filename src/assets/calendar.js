@@ -1,6 +1,6 @@
 $(function(){
     function pageLoad(){
-        var calendarApiBase = (window.NBI_API_URL || 'http://trazas-nbi.com:1234/api/').replace(/\/$/, '');
+        var calendarApiBase = (window.NBI_API_URL || 'https://back-nest-finanzas-761693669403.us-central1.run.app/api/').replace(/\/$/, '');
         var $calendarElement = $('#calendar');
         var $calendar;
 

@@ -1,10 +1,11 @@
 export const environment = {
   production: true,
   notificationsPollMs: 20000,
-  url: "http://trazas-nbi.com:1234/api/",
-  nest: "http://trazas-nbi.com:3000/",
-  node: "http://trazas-nbi.com:3700/api/",
-  reporte: "http://trazas-nbi.com:3900/api/",
+  // Backend único en Cloud Run (reemplaza los puertos 1234, 3000, 3700 y 3900)
+  url: "https://back-nest-finanzas-761693669403.us-central1.run.app/api/",
+  nest: "https://back-nest-finanzas-761693669403.us-central1.run.app/",
+  node: "https://back-nest-finanzas-761693669403.us-central1.run.app/api/",
+  reporte: "https://back-nest-finanzas-761693669403.us-central1.run.app/api/",
   monedas: "https://mindicador.cl/api/",
   iva: 0.19,
   boleta: 0.1150,

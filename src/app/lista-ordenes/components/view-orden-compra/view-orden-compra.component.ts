@@ -306,7 +306,7 @@ export class ViewOrdenCompraComponent implements OnInit {
 
         correo = `Estimado,<br><br>Informamos a Ud que se ha creado una orden de compra N° ${res.folio}
                 <br><br>
-                <a href="http://finanzas.trazas-nbi.com:3700/api/adjuntarOC/${nombre}">Orden de Compra</a>`;
+                <a href="https://back-nest-finanzas-761693669403.us-central1.run.app/api/adjuntarOC/${nombre}">Orden de Compra</a>`;
 
         let send = {
           subject: nombre,

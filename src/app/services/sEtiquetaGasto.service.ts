@@ -356,14 +356,6 @@ export class etiquetaGastoService {
                 .filter((m: any) => !(esTipoIngreso(m.tipo) && idsIngresosCompletos[Number(m.idMovimiento)]))
                 .concat(ingresosCompletos);
 
-            // DEBUG temporal (borrar cuando cuadre)
-            console.log('[Etiquetas] ingresos completos centro', idCentroCosto, ingresosCompletos.map((m: any) => ({
-                idMovimiento: m.idMovimiento,
-                descripcion: m.descripcion,
-                etiqueta: m.etiquetaGasto || relaciones[Number(m.idMovimiento)] || null,
-                estadosPago: (m.estadoPago || []).map((p: any) => ({ estado: p.estado, monto: p.monto }))
-            })));
-
             const usuariosMap = {};
             (usuarios || []).forEach((u: any) => {
                 const nombreCompleto = [u.nombre, u.paterno].filter(Boolean).join(' ');
@@ -650,15 +642,6 @@ export class etiquetaGastoService {
                 vistos[k] = true;
                 return true;
             });
-
-            // DEBUG temporal: ingresos encontrados para este centro (borrar cuando cuadre)
-            console.log('[Etiquetas] ingresos centro', idCentroCosto, contratosNuevos.map((m: any) => ({
-                idMovimiento: m.idMovimiento,
-                descripcion: m.descripcion,
-                fecha: m.fechaCreacion,
-                monto: m.estadoPago[0].monto,
-                estado: m.estadoPago[0].estado
-            })));
 
             return base.concat(contratosNuevos);
         });

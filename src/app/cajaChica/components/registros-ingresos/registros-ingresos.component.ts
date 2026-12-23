@@ -124,7 +124,7 @@ export class RegistrosIngresosComponent implements OnInit, OnChanges {
 
   getPerfil() {
     let user = JSON.parse(localStorage.usuario);
-    this._http.get('http://trazas-nbi.com:1234/api/UsuariosPerfiles/GetUsuariosPerfilesByIdUsuario/IdUsuario=' + user.idUsuario)
+    this._http.get('https://back-nest-finanzas-761693669403.us-central1.run.app/api/UsuariosPerfiles/GetUsuariosPerfilesByIdUsuario/IdUsuario=' + user.idUsuario)
       .map((res: Response) => res.json())
       .subscribe(data => {
         // console.log(this.usuario);

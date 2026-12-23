@@ -6,13 +6,13 @@
 export const environment = {
   production: false,
   notificationsPollMs: 20000,
-  url: "http://trazas-nbi.com:1234/api/",
-  // Si no estás corriendo el backend Nest localmente, usa el servidor remoto
-  nest: "http://trazas-nbi.com:3000/",
+  // Backend único en Cloud Run (reemplaza los puertos 1234, 3000, 3700 y 3900)
+  url: "https://back-nest-finanzas-761693669403.us-central1.run.app/api/",
+  nest: "https://back-nest-finanzas-761693669403.us-central1.run.app/",
   // node: "http://localhost:3700/api/",
-  node: "http://trazas-nbi.com:3700/api/",
+  node: "https://back-nest-finanzas-761693669403.us-central1.run.app/api/",
   // reporte: "http://localhost:3900/api/",
-  reporte: "http://trazas-nbi.com:3900/api/",
+  reporte: "https://back-nest-finanzas-761693669403.us-central1.run.app/api/",
   monedas: "https://mindicador.cl/api/",
   iva: 0.19,
   boleta: 0.1150,

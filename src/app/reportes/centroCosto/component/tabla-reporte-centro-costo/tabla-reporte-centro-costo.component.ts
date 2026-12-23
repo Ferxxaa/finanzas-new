@@ -5,11 +5,25 @@ import { contratoService } from '../../../../services/Nest/contratoService.servi
 import { viewCentroCostoService } from '../../../../services/sViewCentroCosto.service';
 import { environment } from '../../../../../environments/environment';
 import { Contrato } from '../../../../models/nestContrato';
-import { etiquetaGastoService } from '../../../../services/sEtiquetaGasto.service';
 import 'rxjs/add/observable/of';
 import 'rxjs/add/observable/forkJoin';
 import 'rxjs/add/operator/map';
 import 'rxjs/add/operator/catch';
+import 'rxjs/add/observable/from';
+import 'rxjs/add/operator/mergeMap';
+import 'rxjs/add/operator/toArray';
+import 'rxjs/add/operator/do';
+
+/**
+ * Máximo de centros de costo que se consultan al mismo tiempo.
+ * Cada centro hace 3 llamadas (contratos + confirmados + pendientes); antes se lanzaban TODAS juntas
+ * (3 x cantidad de centros) y eso saturaba el servidor.
+ */
+const CONSULTAS_SIMULTANEAS = 2;
+
+/** Caché por centro de costo (compartido, dura CACHE_MS) para no volver a consultar al cambiar de área. */
+const CACHE_MS = 5 * 60 * 1000;
+const CACHE_DATOS_CC: { [idCentroCosto: number]: { contratos: number | null, gastado: number | null, hora: number } } = {};
 
 @Component({
   selector: 'app-tabla-reporte-centro-costo',
@@ -18,8 +32,7 @@ import 'rxjs/add/operator/catch';
   providers: [
     ReporteCentroCostoService,
     contratoService,
-    viewCentroCostoService,
-    etiquetaGastoService
+    viewCentroCostoService
   ]
 })
 export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
@@ -36,16 +49,13 @@ export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
   constructor(
     private reporteCentroCostoService: ReporteCentroCostoService,
     private contratoService: contratoService,
-    private viewCentroCostoService: viewCentroCostoService,
-    private etiquetaGastoService: etiquetaGastoService
+    private viewCentroCostoService: viewCentroCostoService
   ) { }
 
   ngOnInit() {
     this.initialized = true;
     this.loadReport();
-    // Las etiquetas del detalle usan datos pesados (allRelationShip ~16 MB):
-    // se empiezan a bajar al abrir la pantalla, así al desplegar un centro de costo ya están.
-    this.etiquetaGastoService.precargarDetalleEtiquetas();
+    // Sin precarga de etiquetas: allRelationShip (~16 MB) se pide recién al desplegar un centro de costo.
   }
 
   ngOnChanges(cambio: SimpleChanges) {
@@ -89,32 +99,44 @@ export class TablaReporteCentroCostoComponent implements OnInit, OnChanges {
    * - Monto Gastado: mismo cálculo que /ViewCentroCosto (pagos confirmados + proyectados, bolsa incluida).
    */
   private cargarDatosReales(rows: any[]): Observable<any[]> {
-    const requests = rows.map(row => {
-      if (!row.idCentroCosto) {
-        return Observable.of(row);
+    // De a pocos centros a la vez (CONSULTAS_SIMULTANEAS) y con caché, para no saturar el servidor
+    return Observable.from(rows.map((row, indice) => ({ row, indice })))
+      .mergeMap(({ row, indice }) => this.corregirFila(row).map(nueva => ({ nueva, indice })), CONSULTAS_SIMULTANEAS)
+      .toArray()
+      .map((resultados: any[]) => resultados
+        .sort((a, b) => a.indice - b.indice)
+        .map(r => r.nueva));
+  }
+
+  private corregirFila(row: any): Observable<any> {
+    if (!row.idCentroCosto) {
+      return Observable.of(row);
+    }
+
+    const id = Number(row.idCentroCosto);
+    const enCache = CACHE_DATOS_CC[id];
+    const datos$: Observable<any[]> = (enCache && (Date.now() - enCache.hora) < CACHE_MS)
+      ? Observable.of([enCache.contratos, enCache.gastado])
+      : Observable.forkJoin(this.getTotalContratos(id), this.getMontoGastado(id))
+        .do(([contratos, gastado]: any[]) => {
+          CACHE_DATOS_CC[id] = { contratos: contratos, gastado: gastado, hora: Date.now() };
+        });
+
+    return datos$.map(([totalContratos, montoGastado]: any[]) => {
+      let nueva = { ...row };
+
+      // Sin contratos en Nest: se deja el valor del backend para no romper centros históricos.
+      if (totalContratos !== null) {
+        nueva = { ...nueva, contratos: totalContratos, ingresos: totalContratos };
       }
 
-      return Observable.forkJoin(
-        this.getTotalContratos(row.idCentroCosto),
-        this.getMontoGastado(row.idCentroCosto)
-      ).map(([totalContratos, montoGastado]: any[]) => {
-        let nueva = { ...row };
+      // Sin movimientos en la vista: se deja el valor del backend.
+      if (montoGastado !== null) {
+        nueva = { ...nueva, totalOrden: montoGastado, sumaEP: montoGastado };
+      }
 
-        // Sin contratos en Nest: se deja el valor del backend para no romper centros históricos.
-        if (totalContratos !== null) {
-          nueva = { ...nueva, contratos: totalContratos, ingresos: totalContratos };
-        }
-
-        // Sin movimientos en la vista: se deja el valor del backend.
-        if (montoGastado !== null) {
-          nueva = { ...nueva, totalOrden: montoGastado, sumaEP: montoGastado };
-        }
-
-        return nueva;
-      }).catch(() => Observable.of(row));
-    });
-
-    return Observable.forkJoin(requests);
+      return nueva;
+    }).catch(() => Observable.of(row));
   }
 
   /** Total Contratos = suma exacta del modal de contratos (null si no hay) */

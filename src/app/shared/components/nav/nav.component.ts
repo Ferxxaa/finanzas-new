@@ -37,7 +37,7 @@ export class NavComponent implements OnInit, OnDestroy {
   usuario: any = {};
   perfiles: any = [];
 
-  urlBase: string = 'http://trazas-nbi.com:1234/api/'
+  urlBase: string = 'https://back-nest-finanzas-761693669403.us-central1.run.app/api/'
   controlador: string = 'UsuariosPerfiles/'
   urlFull: string = this.urlBase + this.controlador
 

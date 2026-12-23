@@ -123,7 +123,7 @@ export class aprobacion implements OnInit {
         this.OcOriginal = null;
         this.loading = false;
         this.celular = this.isMobile();
-        this.urlVerOc = 'http://trazas-nbi.com:3700/api/adjuntarOC/'
+        this.urlVerOc = 'https://back-nest-finanzas-761693669403.us-central1.run.app/api/adjuntarOC/'
         // this.ordenCompra = { _id: null, folio: null, proveedor: null, centroCosto: null, subCentroCosto: null, tipoGasto: null, subTipoGasto: null, metodoPago: null, Items: null, estadosPagos: null, solicita: null, descripcion: null, despacho: null, usuarioCreador: null, usuarioAprovador: null, evaluacionCantidad: null, evaluacionCalidad: null, observacionCantidad: null, observacionCalidad: null, Estado: null, fechaCreacion: null }
     }
 
