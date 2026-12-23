@@ -2,7 +2,7 @@ export const environment = {
   production: true,
   notificationsPollMs: 20000,
   // Backend único en Cloud Run (reemplaza los puertos 1234, 3000, 3700 y 3900)
-  url: "https://back-nest-finanzas-761693669403.us-central1.run.app/api/",
+  url:  "https://back-nest-finanzas-761693669403.us-central1.run.app/api/",
   nest: "https://back-nest-finanzas-761693669403.us-central1.run.app/",
   node: "https://back-nest-finanzas-761693669403.us-central1.run.app/api/",
   reporte: "https://back-nest-finanzas-761693669403.us-central1.run.app/api/",

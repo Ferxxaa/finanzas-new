@@ -1,3 +1,11 @@
+<div class="alert alert-warning" *ngIf="provisorio">
+  <strong>Datos provisorios:</strong> el reporte del servidor no responde. La tabla se calculó con los contratos y
+  movimientos de cada centro de costo. El IVA Crédito no está disponible.
+  <span *ngIf="cargados < totalCentros">Cargando {{cargados}} de {{totalCentros}}...</span>
+</div>
+<div class="alert alert-danger" *ngIf="errorCarga">
+  No se pudo cargar el consolidado. Intenta de nuevo más tarde.
+</div>
 <table class="table table-bordered table-striped table-hover no-footer principal tabla-cc-alineada">
   <colgroup>
     <col style="width: 9%">
@@ -36,26 +44,26 @@
         <td class="bold center"
           [ngStyle]="{'color': item.centroCosto.letras, 'background-color': item.centroCosto.fondo}"><mat-icon
             aria-hidden="false" aria-label="Desplegar" class="fleft">{{item.idCentroCosto ? 'add_box' : 'remove'}}</mat-icon>{{item.centroCosto.nombre}}</td>
-        <td class="right" [ngClass]="{'text-danger': item.ingresos < 0}">$ {{item.ingresos / 1.19 | number : '1.0-0' |
-          comatopoint}}</td>
-        <td class="right" [ngClass]="{'text-danger': item.ingresos < 0}">$ {{(item.ingresos / 1.19) *.19 | number :
-          '1.0-0' | comatopoint}}</td>
-        <td class="right" [ngClass]="{'text-danger': item.ingresos < 0}">$ {{item.ingresos | number : '1.0-0' |
-          comatopoint}}</td>
-        <td class="right" [ngClass]="{'text-danger': item.totalOrden < 0}">$ {{item.totalOrden | number : '1.0-0' |
-          comatopoint}}</td>
-        <td class="right" [ngClass]="{'text-danger': item.ivaCredito < 0}">$ {{item.ivaCredito | number :
-          '1.0-0' | comatopoint}}</td>
-        <td class="right" [ngClass]="{'text-danger': item.ivaCredito < 0}">{{item.porcentajeIvaCredito | number :
-          '1.0-2' | comatopoint}}%</td>
-        <td class="right" [ngClass]="{'text-danger': item.ingresos - item.totalOrden < 0}">$ {{item.ingresos -
-          item.totalOrden | number : '1.0-0' | comatopoint}}</td>
-        <td class="right" [ngClass]="{'text-danger': item.ingresos - item.totalOrden < 0}">{{item.ingresos ?
-          ((item.ingresos - item.totalOrden) * 100 / item.ingresos | number : '1.0-2' | comatopoint) : 0}} %</td>
-        <td class="right" [ngClass]="{'text-danger': item.ingresos - item.totalOrden < 0}">$ {{(item.duracion ?
-          ((item.ingresos - item.totalOrden) / item.duracion) : 0) | number : '1.0-0' | comatopoint}}</td>
-        <td class="right" [ngClass]="{'text-danger': item.ingresos - item.totalOrden < 0}">{{(item.ingresos && item.duracion ?
-          (((item.ingresos - item.totalOrden) / item.duracion) * 100 / item.ingresos) : 0) | number : '1.0-2' | comatopoint}} %</td>
+        <td class="right" [ngClass]="{'text-danger': item.ingresos < 0}">{{item.sinContratos ? '—' : '$ ' + (item.ingresos / 1.19 | number : '1.0-0' |
+          comatopoint)}}</td>
+        <td class="right" [ngClass]="{'text-danger': item.ingresos < 0}">{{item.sinContratos ? '—' : '$ ' + ((item.ingresos / 1.19) * .19 | number :
+          '1.0-0' | comatopoint)}}</td>
+        <td class="right" [ngClass]="{'text-danger': item.ingresos < 0}">{{item.sinContratos ? '—' : '$ ' + (item.ingresos | number : '1.0-0' |
+          comatopoint)}}</td>
+        <td class="right" [ngClass]="{'text-danger': item.totalOrden < 0}">{{item.sinGasto ? '—' : '$ ' + (item.totalOrden | number : '1.0-0' |
+          comatopoint)}}</td>
+        <td class="right" [ngClass]="{'text-danger': item.ivaCredito < 0}">{{item.sinIvaCredito ? '—' : '$ ' + (item.ivaCredito | number :
+          '1.0-0' | comatopoint)}}</td>
+        <td class="right" [ngClass]="{'text-danger': item.ivaCredito < 0}">{{item.sinIvaCredito ? '—' : (item.porcentajeIvaCredito | number :
+          '1.0-2' | comatopoint) + '%'}}</td>
+        <td class="right" [ngClass]="{'text-danger': !item.sinContratos && !item.sinGasto && item.ingresos - item.totalOrden < 0}">{{item.sinContratos || item.sinGasto ? '—' :
+          '$ ' + (item.ingresos - item.totalOrden | number : '1.0-0' | comatopoint)}}</td>
+        <td class="right" [ngClass]="{'text-danger': !item.sinContratos && !item.sinGasto && item.ingresos - item.totalOrden < 0}">{{item.sinContratos || item.sinGasto ? '—' :
+          (item.ingresos ? ((item.ingresos - item.totalOrden) * 100 / item.ingresos | number : '1.0-2' | comatopoint) : 0) + ' %'}}</td>
+        <td class="right" [ngClass]="{'text-danger': !item.sinContratos && !item.sinGasto && item.ingresos - item.totalOrden < 0}">{{item.sinContratos || item.sinGasto ? '—' :
+          '$ ' + ((item.duracion ? ((item.ingresos - item.totalOrden) / item.duracion) : 0) | number : '1.0-0' | comatopoint)}}</td>
+        <td class="right" [ngClass]="{'text-danger': !item.sinContratos && !item.sinGasto && item.ingresos - item.totalOrden < 0}">{{item.sinContratos || item.sinGasto ? '—' :
+          ((item.ingresos && item.duracion ? (((item.ingresos - item.totalOrden) / item.duracion) * 100 / item.ingresos) : 0) | number : '1.0-2' | comatopoint) + ' %'}}</td>
       </tr>
       <tr *ngIf="item.view && item.idCentroCosto">
         <!-- Sin padding lateral para que la tabla de etiquetas calce con estas columnas -->

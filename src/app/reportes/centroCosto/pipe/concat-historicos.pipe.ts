@@ -125,7 +125,11 @@ export class ConcatHistoricosPipe implements PipeTransform {
           el.ivaCreditoPorcentaje
         ),
         idCentroCosto: el.idCentroCosto,
-        sumaEP: montoTotal
+        sumaEP: montoTotal,
+        // Marcas del modo provisorio: la tabla muestra "—" cuando el dato no está disponible
+        sinContratos: !!el.sinContratos,
+        sinGasto: !!el.sinGasto,
+        sinIvaCredito: !!el.sinIvaCredito
       }
     })
     return dataParse
